@@ -2526,3 +2526,42 @@ def test_create_no_env_flags_unchanged(mock_create: MagicMock) -> None:
     # env dict must not contain FOO or any user-injected key
     assert "FOO" not in kwargs["env"]
     assert "NOEQUALS" not in kwargs["env"]
+
+
+def test_update_help_works() -> None:
+    """`paude update --help` lists the command and its options."""
+    result = runner.invoke(app, ["update", "--help"])
+    assert result.exit_code == 0, result.output
+    out = result.stdout
+    assert "--agent" in out
+    assert "--provider" in out
+
+
+@patch("paude.container.image.ImageManager.update_runtime_image")
+def test_update_calls_update_runtime_image_with_cache_bust(
+    mock_update: MagicMock,
+) -> None:
+    """`paude update` invokes update_runtime_image with a cache_bust value."""
+    mock_update.return_value = "paude-runtime:abc123"
+
+    result = runner.invoke(app, ["update"])
+
+    assert result.exit_code == 0, result.output
+    mock_update.assert_called_once()
+    _, kwargs = mock_update.call_args
+    cache_bust = kwargs["cache_bust"]
+    # Cache bust is a non-empty timestamp string.
+    assert isinstance(cache_bust, str)
+    assert cache_bust.isdigit()
+    assert "paude-runtime:abc123" in result.stdout
+
+
+@patch("paude.container.image.ImageManager.update_runtime_image")
+def test_update_passes_agent_selection(mock_update: MagicMock) -> None:
+    """`paude update --agent gemini` targets the chosen agent's runtime."""
+    mock_update.return_value = "paude-runtime:def456"
+
+    result = runner.invoke(app, ["update", "--agent", "gemini"])
+
+    assert result.exit_code == 0, result.output
+    mock_update.assert_called_once()

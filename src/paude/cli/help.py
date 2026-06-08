@@ -49,6 +49,7 @@ _SECTIONS: tuple[HelpSection, ...] = (
             ("git push paude-<name> main", "Push more changes to container"),
             ("paude stop", "Stop session (preserves data)"),
             ("paude upgrade NAME", "Upgrade or reconfigure session"),
+            ("paude update", "Refresh agent/LLM tools (no base rebuild)"),
             ("paude delete NAME --confirm", "Delete session permanently"),
         ),
     ),

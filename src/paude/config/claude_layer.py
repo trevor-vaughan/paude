@@ -37,6 +37,13 @@ def generate_claude_layer_dockerfile(agent: Agent | None = None) -> str:
     lines.append("ARG BASE_IMAGE")
     lines.append("FROM ${BASE_IMAGE}")
 
+    # Cache-bust knob for `paude update`. Declared after FROM so it is visible
+    # inside this build stage. Default 0 keeps normal builds cached and
+    # deterministic; `paude update` passes a fresh value to force the agent
+    # install layer (and everything after it) to re-run.
+    lines.append("ARG LLM_TOOL_UPDATE=0")
+    lines.append('RUN echo "cache-bust: ${LLM_TOOL_UPDATE}"')
+
     lines.extend(agent.dockerfile_install_lines(CONTAINER_HOME))
 
     lines.append("")

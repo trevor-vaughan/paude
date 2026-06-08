@@ -67,13 +67,19 @@ class ImageManager:
         if self.agent and self.agent.config.default_base_image:
             return self._ensure_agent_base_image(force_rebuild=force_rebuild)
         base_tag = self._ensure_base_image()
-        return self._ensure_runtime_image(base_tag)
+        return self._ensure_runtime_image(base_tag, force_rebuild=force_rebuild)
 
-    def _ensure_agent_base_image(self, force_rebuild: bool = False) -> str:
+    def _ensure_agent_base_image(
+        self, force_rebuild: bool = False, cache_bust: str | None = None
+    ) -> str:
         """Build image using agent's default base image with paude infrastructure.
 
         Mirrors the OpenShift path in prepare_build_context() for agents
         that declare their own base image (e.g. openclaw).
+
+        When *cache_bust* is set it is passed as the ``LLM_TOOL_UPDATE`` build
+        arg so the agent-install layer (and everything after it) is forced to
+        re-run; the published base image is still reused.
         """
         import sys
 
@@ -111,6 +117,8 @@ class ImageManager:
             copy_entrypoints(entrypoint, Path(tmpdir))
 
             build_args = {"BASE_IMAGE": base_image}
+            if cache_bust is not None:
+                build_args["LLM_TOOL_UPDATE"] = cache_bust
             try:
                 self.build_image(
                     Path(tmpdir) / "Dockerfile", tag, Path(tmpdir), build_args
@@ -164,8 +172,21 @@ class ImageManager:
                     raise
             return tag
 
-    def _ensure_runtime_image(self, base_image: str) -> str:
-        """Ensure the runtime image (with agent installed) is available."""
+    def _ensure_runtime_image(
+        self,
+        base_image: str,
+        force_rebuild: bool = False,
+        cache_bust: str | None = None,
+    ) -> str:
+        """Ensure the runtime image (with agent installed) is available.
+
+        Args:
+            base_image: Tag of the base image to install the agent on top of.
+            force_rebuild: Rebuild the runtime layer even if its tag exists.
+            cache_bust: When set, passed as the ``LLM_TOOL_UPDATE`` build arg so
+                the agent-install layer (and everything after it) re-runs,
+                refreshing the agent/LLM tooling without touching the base.
+        """
         import sys
 
         layer_content = generate_claude_layer_dockerfile(agent=self.agent)
@@ -181,7 +202,7 @@ class ImageManager:
         else:
             runtime_tag = f"paude-runtime:{layer_hash[:12]}"
 
-        if self._engine.image_exists(runtime_tag):
+        if not force_rebuild and self._engine.image_exists(runtime_tag):
             print(f"Using cached runtime image: {runtime_tag}", file=sys.stderr)
             return runtime_tag
 
@@ -193,6 +214,8 @@ class ImageManager:
             dockerfile_path.write_text(layer_content)
 
             build_args = {"BASE_IMAGE": base_image}
+            if cache_bust is not None:
+                build_args["LLM_TOOL_UPDATE"] = cache_bust
             try:
                 self.build_image(dockerfile_path, runtime_tag, Path(tmpdir), build_args)
             except Exception:
@@ -209,6 +232,33 @@ class ImageManager:
 
         print(f"{agent_display} installed successfully.", file=sys.stderr)
         return runtime_tag
+
+    def update_runtime_image(self, cache_bust: str) -> str:
+        """Rebuild the runtime agent layer, refreshing the agent/LLM tools.
+
+        Forces the agent-install layer to re-run via the ``LLM_TOOL_UPDATE``
+        build arg while reusing the cached base image (the base is NOT
+        rebuilt). Returns the resulting runtime image tag.
+
+        Args:
+            cache_bust: Value for the ``LLM_TOOL_UPDATE`` build arg. Any value
+                that differs from the previous build busts the install layer; a
+                timestamp is a natural choice.
+        """
+        if self.agent and self.agent.config.default_base_image:
+            # Agents with their own base image bake the install into a single
+            # layer (no separate runtime layer); force-rebuild that image so the
+            # agent is reinstalled. The published base image is still reused.
+            # cache_bust is threaded through so the agent-install layer actually
+            # re-runs; without it the engine reuses the cached layer and update
+            # is a silent no-op.
+            return self._ensure_agent_base_image(
+                force_rebuild=True, cache_bust=cache_bust
+            )
+        base_tag = self._ensure_base_image()
+        return self._ensure_runtime_image(
+            base_tag, force_rebuild=True, cache_bust=cache_bust
+        )
 
     def ensure_custom_image(
         self,

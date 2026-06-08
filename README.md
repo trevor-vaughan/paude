@@ -312,6 +312,21 @@ Your Machine                    Container
 - **`--yolo` is safe** because network filtering blocks the agent from sending data to arbitrary URLs
 - The agent can only reach its API (e.g., Vertex AI) and package registries (e.g., PyPI) by default
 
+## Updating the Agent
+
+The agent CLI (e.g. Claude Code) and its LLM tooling are installed into a thin
+runtime layer on top of paude's base image. To pull the latest agent release
+without rebuilding the heavy base image:
+
+```bash
+paude update                      # refresh the default (Claude) runtime layer
+paude update --agent gemini       # refresh a specific agent's runtime layer
+```
+
+`paude update` re-runs only the agent-install layer, so it is much faster than
+a full rebuild. New sessions created afterward use the refreshed layer; existing
+sessions can adopt it with `paude upgrade NAME --rebuild`.
+
 ## Install from Source
 
 ```bash

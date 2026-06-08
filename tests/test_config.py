@@ -673,3 +673,27 @@ class TestGenerateClaudeLayerDockerfile:
                         assert "paude" in lines[j]
                         break
                 break
+
+    def test_claude_layer_has_cache_bust_arg(self):
+        """generate_claude_layer_dockerfile declares the LLM_TOOL_UPDATE arg."""
+        dockerfile = generate_claude_layer_dockerfile()
+
+        assert "ARG LLM_TOOL_UPDATE=0" in dockerfile
+
+    def test_cache_bust_arg_precedes_install(self):
+        """LLM_TOOL_UPDATE is declared and consumed before the agent install."""
+        dockerfile = generate_claude_layer_dockerfile()
+        lines = dockerfile.split("\n")
+
+        arg_index = next(
+            i for i, line in enumerate(lines) if "ARG LLM_TOOL_UPDATE" in line
+        )
+        install_index = next(
+            i for i, line in enumerate(lines) if "claude.ai/install.sh" in line
+        )
+        bust_index = next(
+            i for i, line in enumerate(lines) if "cache-bust" in line
+        )
+
+        # ARG and the cache-bust marker both come before the install RUN.
+        assert arg_index < bust_index < install_index

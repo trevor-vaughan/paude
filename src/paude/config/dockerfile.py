@@ -213,6 +213,14 @@ RUN if ! command -v tini >/dev/null 2>&1; then \\
         " /usr/local/bin/patch-openclaw-otel-logs.sh"
     )
 
+    # Cache-bust knob for `paude update`. Default 0 keeps normal builds cached
+    # and deterministic; `paude update` passes a fresh value to force the agent
+    # install layer (and everything after it) to re-run. Mirrors the standard
+    # claude-layer path so update is not a silent no-op for default-base-image
+    # agents.
+    lines.append("ARG LLM_TOOL_UPDATE=0")
+    lines.append('RUN echo "cache-bust: ${LLM_TOOL_UPDATE}"')
+
     lines.extend(agent.dockerfile_install_lines(CONTAINER_HOME))
 
     lines.append("")
