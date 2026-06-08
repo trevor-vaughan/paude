@@ -94,6 +94,7 @@ class SessionConfig:
     ports: list[tuple[int, int]] = field(default_factory=list)
     otel_ports: list[int] = field(default_factory=list)
     otel_endpoint: str | None = None
+    cache: bool = False
 
 
 class Backend(Protocol):

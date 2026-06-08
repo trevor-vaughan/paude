@@ -2368,3 +2368,28 @@ def test_create_default_not_read_only(mock_create: MagicMock) -> None:
     mock_create.assert_called_once()
     _, kwargs = mock_create.call_args
     assert kwargs["read_only"] is False
+
+
+# ---------------------------------------------------------------------------
+# --cache / --no-cache CLI flag
+# ---------------------------------------------------------------------------
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_cache_threads_to_sessionconfig(mock_create: MagicMock) -> None:
+    """--cache threads cache=True through to create_podman_session."""
+    result = runner.invoke(app, ["create", "somename", "--cache"])
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["cache"] is True
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_default_no_cache(mock_create: MagicMock) -> None:
+    """Without --cache the create call receives cache=False (off by default)."""
+    result = runner.invoke(app, ["create", "somename"])
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["cache"] is False

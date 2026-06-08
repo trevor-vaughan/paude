@@ -49,6 +49,7 @@ from paude.backends.shared import (
     encode_path,
     generate_sandbox_config_script,
 )
+from paude.cache_volumes import build_cache_mounts, cache_volume_name
 from paude.constants import (
     CONTAINER_ENTRYPOINT,
     CONTAINER_WORKSPACE,
@@ -341,6 +342,18 @@ class PodmanBackend:
         mounts = list(config.mounts)
         mounts.extend(["-v", f"{vname}:/pvc"])
         mounts.extend(run_cfg.mounts)
+
+        # Ensure and mount shared cache volumes when opt-in flag is set
+        if config.cache:
+            from paude.cache_volumes import CACHE_SPECS
+
+            for tool in CACHE_SPECS:
+                cvol = cache_volume_name(tool)
+                if not self._volume_manager.volume_exists(cvol):
+                    self._volume_manager.create_volume(
+                        cvol, labels={"app": "paude", "paude.io/cache": tool}
+                    )
+            mounts.extend(build_cache_mounts())
 
         proxy_name_for_env = (
             (proxy_ip or proxy_container_name(session_name))

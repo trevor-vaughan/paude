@@ -231,6 +231,16 @@ def session_create(
             ),
         ),
     ] = False,
+    cache: Annotated[
+        bool,
+        typer.Option(
+            "--cache/--no-cache",
+            help=(
+                "Mount shared persistent package-manager cache volumes "
+                "(npm, pip, uv, cargo, go, ...) across sessions."
+            ),
+        ),
+    ] = False,
 ) -> None:
     """Create a new persistent session (does not start it)."""
     from paude.config import detect_config, parse_config
@@ -468,6 +478,7 @@ def session_create(
             live_mask=effective_live_mask,
             nested=nested,
             read_only=read_only,
+            cache=cache,
         )
     else:
         from paude.cli.create_openshift import create_openshift_session
