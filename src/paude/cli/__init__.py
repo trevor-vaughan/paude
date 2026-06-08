@@ -14,6 +14,7 @@ import typer
 # Side-effect imports: each submodule registers @app.command() decorators.
 import paude.cli.commands as _commands  # noqa: F401
 import paude.cli.create as _create  # noqa: F401
+import paude.cli.doctor as _doctor  # noqa: F401
 import paude.cli.domains as _domains  # noqa: F401
 import paude.cli.remote as _remote  # noqa: F401
 import paude.cli.status as _status  # noqa: F401

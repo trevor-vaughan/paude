@@ -281,6 +281,22 @@ Or just start the session and type your request in the agent interface.
 
 ### Something Not Working?
 
+Run preflight checks first:
+
+```bash
+# Check podman (default) or docker/openshift
+paude doctor
+paude doctor --backend docker
+paude doctor --backend openshift
+
+# Machine-readable output for scripting or CI
+paude doctor --json
+```
+
+Each check prints `[PASS]`, `[WARN]`, or `[FAIL]` with a fix hint when relevant. The command exits non-zero if any check fails, making it safe to use in scripts.
+
+Other diagnostics:
+
 - Run `paude --help` for all options and examples
 - Run `paude list` to check session status
 - Use `paude create --dry-run` to verify configuration

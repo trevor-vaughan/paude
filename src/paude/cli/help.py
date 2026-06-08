@@ -159,6 +159,12 @@ _SECTIONS: tuple[HelpSection, ...] = (
             ("paude config show", "Show resolved defaults for current directory"),
             ("paude config path", "Print user config file path"),
             ("paude config init", "Create starter ~/.config/paude/defaults.json"),
+            ("", ""),
+            ("Diagnostics:", ""),
+            ("paude doctor", "Run host/backend preflight checks (PASS/WARN/FAIL)"),
+            ("paude doctor --backend docker", "Check docker backend instead of podman"),
+            ("paude doctor --backend openshift", "Check OpenShift/oc backend"),
+            ("paude doctor --json", "Machine-readable output (JSON per check)"),
         ),
         text=(
             "Settings resolved: CLI flags > paude.json"
