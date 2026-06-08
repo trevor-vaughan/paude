@@ -216,6 +216,28 @@ How the tiers resolve (lowest precedence first):
 
 After both tiers settle, `enabledPlugins` in the session's `settings.json` is synced from the installed plugin set.
 
+### Startup scripts (opt-in, all agents)
+
+Place executable shell scripts in `~/.config/paude/startup_scripts/` on the host and they run inside the container at session init — after agent install and config restore, immediately before the agent launches.
+
+```bash
+mkdir -p ~/.config/paude/startup_scripts
+cat > ~/.config/paude/startup_scripts/10-tools.sh <<'EOF'
+#!/bin/bash
+pip install httpie
+EOF
+chmod +x ~/.config/paude/startup_scripts/10-tools.sh
+```
+
+Key properties:
+
+- **Opt-in by directory presence** — no flag needed. Create the directory to enable; remove it to disable.
+- **Lexicographic order** — prefix scripts with `10-`, `20-`, etc. to control ordering.
+- **Executable bit required** — scripts without the executable bit are skipped with a warning.
+- **Failures warn, never abort** — a non-zero exit from a script logs a `WARN` and moves on; the session always starts.
+- **All agents** — runs regardless of which agent (`--agent`) the session uses.
+- **Re-applied on every new session** — scripts run each time a fresh tmux session is created, not on reconnect.
+
 ### OpenTelemetry Export
 
 Export agent telemetry (metrics, logs, traces) to any OTLP-compatible collector:

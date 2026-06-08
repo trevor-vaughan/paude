@@ -117,6 +117,7 @@ COPY --chmod=755 entrypoint-lib-openclaw.sh /usr/local/bin/entrypoint-lib-opencl
 COPY --chmod=755 entrypoint-lib-nested.sh /usr/local/bin/entrypoint-lib-nested.sh
 COPY --chmod=755 entrypoint-lib-userconfig.sh /usr/local/bin/entrypoint-lib-userconfig.sh
 COPY --chmod=755 entrypoint-lib-plugins.sh /usr/local/bin/entrypoint-lib-plugins.sh
+COPY --chmod=755 entrypoint-lib-startup-scripts.sh /usr/local/bin/entrypoint-lib-startup-scripts.sh
 COPY --chmod=755 patch-proxy-fetch.sh /usr/local/bin/patch-proxy-fetch.sh
 COPY --chmod=755 patch-gemini-otel-proxy.sh /usr/local/bin/patch-gemini-otel-proxy.sh
 COPY --chmod=755 patch-openclaw-otel-proxy.sh /usr/local/bin/patch-openclaw-otel-proxy.sh

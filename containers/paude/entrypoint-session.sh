@@ -36,6 +36,10 @@ fi
 if [[ -f /usr/local/bin/entrypoint-lib-plugins.sh ]]; then
     source /usr/local/bin/entrypoint-lib-plugins.sh
 fi
+# Optional: user startup-script runner (may not exist in older container images)
+if [[ -f /usr/local/bin/entrypoint-lib-startup-scripts.sh ]]; then
+    source /usr/local/bin/entrypoint-lib-startup-scripts.sh
+fi
 
 # OpenShift CRI-O injects home=/ for arbitrary UIDs. Fix /etc/passwd directly
 # (made group-writable in Dockerfile) so all programs — including statically
@@ -167,6 +171,12 @@ fi
 # plugins are already on disk. No-op unless plugins are requested or present.
 if declare -F setup_plugins >/dev/null; then
     setup_plugins
+fi
+
+# Run user startup scripts from ~/.config/paude/startup_scripts/ (opt-in via presence).
+# No-op when the runner lib or the scripts dir does not exist.
+if declare -F run_startup_scripts >/dev/null; then
+    run_startup_scripts
 fi
 
 # Set up terminal environment for tmux

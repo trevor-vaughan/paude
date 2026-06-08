@@ -16,6 +16,10 @@ CONFIG_PATH = "/credentials"
 # via --sync-config. The container entrypoint restores these into ~/.claude.
 USER_CONFIG_PATH = f"{CONFIG_PATH}/user-config"
 
+# Staging area for startup scripts. Copied unconditionally when the host dir
+# ~/.config/paude/startup_scripts/ exists; presence is the opt-in.
+STARTUP_SCRIPTS_PATH = f"{CONFIG_PATH}/startup-scripts"
+
 # ~/.claude config dir name that gates user-config sync. Only claude-family
 # agents (AgentConfig.config_dir_name == ".claude") use this layout.
 CLAUDE_CONFIG_DIR = ".claude"
@@ -99,6 +103,8 @@ class BaseConfigSyncer(ABC):
 
         Copies gitconfig to the container. When ``sync_config`` is enabled and
         the agent uses ~/.claude, also mirrors host ~/.claude customizations.
+        Startup scripts are copied unconditionally whenever the host dir
+        ~/.config/paude/startup_scripts/ exists (presence is the opt-in).
         Subclasses call this from their public sync methods, wrapping
         with backend-specific prepare and finalize steps.
         """
@@ -106,6 +112,7 @@ class BaseConfigSyncer(ABC):
         self._sync_gitconfig(home)
         if self.sync_config:
             self._sync_user_config(home, agent_name)
+        self._sync_startup_scripts(home)
 
     # -- shared step implementations ---------------------------------------
 
@@ -165,3 +172,18 @@ class BaseConfigSyncer(ABC):
                 f"{USER_CONFIG_PATH}/.claude.json",
                 context="copy ~/.claude.json",
             )
+
+    def _sync_startup_scripts(self, home: Path) -> None:
+        """Copy host ~/.config/paude/startup_scripts/ into ``STARTUP_SCRIPTS_PATH``.
+
+        Runs unconditionally — presence of the directory is the opt-in.
+        No-op when the directory does not exist or is not a directory.
+        """
+        scripts_dir = home / ".config" / "paude" / "startup_scripts"
+        if not scripts_dir.is_dir():
+            return
+        self._copy_dir(
+            str(scripts_dir),
+            STARTUP_SCRIPTS_PATH,
+            context="copy ~/.config/paude/startup_scripts",
+        )

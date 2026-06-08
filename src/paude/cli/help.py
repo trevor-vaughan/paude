@@ -157,7 +157,10 @@ _SECTIONS: tuple[HelpSection, ...] = (
             "User defaults: ~/.config/paude/defaults.json"
             " (backend, yolo, git, domains, etc.)\n"
             'Project hints: paude.json "create" section'
-            " (allowed-domains, agent, provider)"
+            " (allowed-domains, agent, provider)\n"
+            "Startup scripts: ~/.config/paude/startup_scripts/*.sh"
+            " (run at session init, lexicographic order, failures warn-and-continue;"
+            " scripts must be executable)"
         ),
     ),
     HelpSection(
