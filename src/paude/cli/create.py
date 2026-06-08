@@ -257,6 +257,19 @@ def session_create(
             ),
         ),
     ] = False,
+    cloud_creds: Annotated[
+        bool,
+        typer.Option(
+            "--cloud-creds/--no-cloud-creds",
+            help=(
+                "Copy host cloud SDK credential files (AWS_SHARED_CREDENTIALS_FILE, "
+                "AWS_CONFIG_FILE, KUBECONFIG) into the session. Only files that are "
+                "set and exist are copied. Off by default. GCP credentials use the "
+                "proxy model and are unaffected by this flag. "
+                "See docs/SECURITY.md for the threat model."
+            ),
+        ),
+    ] = False,
     plugins: Annotated[
         list[str] | None,
         typer.Option(
@@ -387,6 +400,7 @@ def session_create(
                 "verbose": verbose,
                 "claude_args": parsed_args,
                 "sync_config": sync_config,
+                "cloud_creds": cloud_creds,
             },
             resolved=resolved,
         )
@@ -533,6 +547,14 @@ def session_create(
     if r_backend in (BackendType.podman, BackendType.docker):
         from paude.cli.create_podman import create_podman_session
 
+        # Apply cloud credential env-var rewrites so the container env points at
+        # the fixed in-container paths under /credentials/. Files are copied in
+        # at start time by the ConfigSyncer (cloud_creds=True).
+        if cloud_creds:
+            from paude.credfiles import credfile_env_overrides, resolve_credfiles
+
+            env.update(credfile_env_overrides(resolve_credfiles()))
+
         create_podman_session(
             name=name,
             workspace=workspace,
@@ -561,6 +583,7 @@ def session_create(
             read_only=read_only,
             cache=cache,
             sync_config=sync_config,
+            cloud_creds=cloud_creds,
             plugins=plugins or [],
             extra_args=extra_args,
         )

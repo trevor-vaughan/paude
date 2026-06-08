@@ -106,6 +106,7 @@ def _show_resolved_flags(
 
     typer.echo(f"  rebuild: {flags.get('rebuild', False)}")
     typer.echo(f"  sync-config: {flags.get('sync_config', False)}")
+    typer.echo(f"  cloud-creds: {flags.get('cloud_creds', False)}")
 
     backend_val = resolved.backend.value
     if backend_val == "openshift":

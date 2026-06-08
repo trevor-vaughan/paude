@@ -32,6 +32,7 @@ from paude.backends.podman.run_config import build_run_config
 from paude.backends.shared import (
     PAUDE_LABEL_AGENT,
     PAUDE_LABEL_APP,
+    PAUDE_LABEL_CLOUD_CREDS,
     PAUDE_LABEL_CREATED,
     PAUDE_LABEL_DOMAINS,
     PAUDE_LABEL_GPU,
@@ -191,14 +192,17 @@ class PodmanBackend:
 
         Delegates to ConfigSyncer which mirrors the OpenShift pattern.
         Skipped for SSH remotes which use bind mounts instead. The opt-in
-        host ~/.claude copy-in (--sync-config) is read back from the session
-        label so it applies on every start/connect, not just create.
+        flags (--sync-config, --cloud-creds) are read back from the session
+        labels so they apply on every start/connect, not just create.
         """
         from paude.backends.podman.sync import ConfigSyncer
 
         labels = self._get_session_labels(session_name)
         sync_config = labels.get(PAUDE_LABEL_SYNC_CONFIG) == "1"
-        ConfigSyncer(self._engine, sync_config=sync_config).sync(cname, agent_name)
+        cloud_creds = labels.get(PAUDE_LABEL_CLOUD_CREDS) == "1"
+        ConfigSyncer(
+            self._engine, sync_config=sync_config, cloud_creds=cloud_creds
+        ).sync(cname, agent_name)
 
     def _sync_sandbox_config(self, cname: str, session_name: str) -> None:
         """Generate and write agent sandbox config script into container."""
@@ -297,6 +301,8 @@ class PodmanBackend:
             labels[PAUDE_LABEL_NESTED] = "1"
         if config.sync_config:
             labels[PAUDE_LABEL_SYNC_CONFIG] = "1"
+        if config.cloud_creds:
+            labels[PAUDE_LABEL_CLOUD_CREDS] = "1"
         labels[PAUDE_LABEL_DOMAINS] = ",".join(config.allowed_domains)
         if config.proxy_image:
             labels[PAUDE_LABEL_PROXY_IMAGE] = config.proxy_image

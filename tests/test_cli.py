@@ -146,6 +146,20 @@ def test_sync_config_defaults_off():
     assert "sync-config: False" in result.stdout
 
 
+def test_cloud_creds_flag_recognized():
+    """--cloud-creds is recognized and shown enabled in dry-run."""
+    result = runner.invoke(app, ["create", "--cloud-creds", "--dry-run"])
+    assert result.exit_code == 0
+    assert "cloud-creds: True" in result.stdout
+
+
+def test_cloud_creds_defaults_off():
+    """Without the flag, cloud-creds is off in dry-run."""
+    result = runner.invoke(app, ["create", "--dry-run"])
+    assert result.exit_code == 0
+    assert "cloud-creds: False" in result.stdout
+
+
 def test_allowed_domains_default_value():
     """Default --allowed-domains value shows vertexai + python."""
     result = runner.invoke(app, ["create", "--dry-run"])

@@ -51,11 +51,16 @@ class ConfigSyncer(BaseConfigSyncer):
     """Podman-specific config syncer using podman cp/exec."""
 
     def __init__(
-        self, engine: ContainerEngine, *, sync_config: bool = False
+        self,
+        engine: ContainerEngine,
+        *,
+        sync_config: bool = False,
+        cloud_creds: bool = False,
     ) -> None:
         self._engine = engine
         self._target = ""
         self.sync_config = sync_config
+        self.cloud_creds = cloud_creds
 
     def sync(self, cname: str, agent_name: str) -> None:
         """Run a full config sync to /credentials/ in the container.

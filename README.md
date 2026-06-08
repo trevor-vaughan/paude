@@ -256,6 +256,36 @@ Key properties:
 - **All agents** — runs regardless of which agent (`--agent`) the session uses.
 - **Re-applied on every new session** — scripts run each time a fresh tmux session is created, not on reconnect.
 
+### Cloud credential files (opt-in, podman/docker)
+
+`--cloud-creds` copies host AWS and Kubernetes credential files into the session so tools like the AWS CLI and `kubectl` work without manual configuration.
+
+```bash
+# Make AWS credentials and kubeconfig available inside the session
+paude create --cloud-creds my-project
+```
+
+What is copied when the corresponding host env var is set and the file exists:
+
+| Host env var | Copied to (in container) |
+|---|---|
+| `AWS_SHARED_CREDENTIALS_FILE` | `/credentials/aws-credentials` |
+| `AWS_CONFIG_FILE` | `/credentials/aws-config` |
+| `KUBECONFIG` | `/credentials/kubeconfig` |
+
+The env vars inside the container are rewritten to point at the fixed container paths, so `aws` and `kubectl` find them automatically.
+
+Key properties:
+
+- **Opt-in** — off by default. Only enable when the session needs real cloud credentials.
+- **Copied, not bind-mounted** — the container receives a snapshot; the container cannot modify your host credential files.
+- **Only existing files are copied** — if a var is unset or the file is missing, it is silently skipped.
+- **Multi-path KUBECONFIG not supported** — colon-separated `KUBECONFIG` values are skipped; merge your kubeconfigs into a single file first.
+- **GCP credentials are unaffected** — GCP Application Default Credentials are handled by paude's proxy/secret model, not this flag.
+- **Re-applied on every start/connect** — the snapshot is refreshed each time the session starts or you reconnect.
+
+See [Security Model](docs/SECURITY.md#cloud-credential-file-passthrough-opt-in) for the threat model.
+
 ### Environment Variables
 
 Pass extra environment variables into the container at creation time.

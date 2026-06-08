@@ -10,6 +10,8 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from pathlib import Path
 
+from paude.credfiles import resolve_credfiles
+
 CONFIG_PATH = "/credentials"
 
 # Staging area under CONFIG_PATH for host ~/.claude customizations copied in
@@ -72,6 +74,7 @@ class BaseConfigSyncer(ABC):
     """
 
     sync_config: bool = False
+    cloud_creds: bool = False
 
     # -- abstract transport methods ----------------------------------------
 
@@ -113,6 +116,7 @@ class BaseConfigSyncer(ABC):
         if self.sync_config:
             self._sync_user_config(home, agent_name)
         self._sync_startup_scripts(home)
+        self._sync_credfiles()
 
     # -- shared step implementations ---------------------------------------
 
@@ -171,6 +175,22 @@ class BaseConfigSyncer(ABC):
                 str(claude_json),
                 f"{USER_CONFIG_PATH}/.claude.json",
                 context="copy ~/.claude.json",
+            )
+
+    def _sync_credfiles(self) -> None:
+        """Copy cloud credential files into the container when opt-in is active.
+
+        For each resolved CredFile (env var set + host file exists), copies the
+        host file to its fixed path under /credentials/. No-op when cloud_creds
+        is False or when no credential files are found.
+        """
+        if not self.cloud_creds:
+            return
+        for cred in resolve_credfiles():
+            self._copy_file(
+                str(cred.host_path),
+                cred.container_path,
+                context=f"copy {cred.env_var} credential file",
             )
 
     def _sync_startup_scripts(self, home: Path) -> None:

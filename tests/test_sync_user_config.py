@@ -121,7 +121,13 @@ class TestSyncConfigThreading:
         captured: dict[str, object] = {}
 
         class FakeSyncer:
-            def __init__(self, engine: object, *, sync_config: bool = False) -> None:
+            def __init__(
+                self,
+                engine: object,
+                *,
+                sync_config: bool = False,
+                cloud_creds: bool = False,
+            ) -> None:
                 captured["sync_config"] = sync_config
 
             def sync(self, cname: str, agent_name: str) -> None:
@@ -154,7 +160,13 @@ class TestSyncConfigThreading:
         captured: dict[str, object] = {}
 
         class FakeSyncer:
-            def __init__(self, engine: object, *, sync_config: bool = False) -> None:
+            def __init__(
+                self,
+                engine: object,
+                *,
+                sync_config: bool = False,
+                cloud_creds: bool = False,
+            ) -> None:
                 captured["sync_config"] = sync_config
 
             def sync(self, cname: str, agent_name: str) -> None:

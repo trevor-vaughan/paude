@@ -109,6 +109,10 @@ _SECTIONS: tuple[HelpSection, ...] = (
                 "Mirror host ~/.claude customizations (incl. plugins) into the session",
             ),
             (
+                "paude create --cloud-creds",
+                "Copy host AWS/kube credential files into the session (opt-in)",
+            ),
+            (
                 "paude create --plugin owner/repo",
                 "Install a claude marketplace plugin (repeatable)",
             ),
@@ -202,6 +206,8 @@ _SECTIONS: tuple[HelpSection, ...] = (
             " inner podman is rootless (not host root); proxy stays mandatory.\n"
             "--extra-args appends raw podman flags (advanced; bypasses paude's curated"
             " flags; podman/docker only; requires PAUDE_EXTRA_ARGS_ACK=1).\n"
+            "--cloud-creds copies host AWS/kube credential files into the session"
+            " (opt-in; only files that exist are copied; GCP uses the proxy model).\n"
             "See docs/SECURITY.md for full threat model."
         ),
     ),

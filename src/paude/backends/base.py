@@ -96,6 +96,7 @@ class SessionConfig:
     otel_endpoint: str | None = None
     cache: bool = False
     sync_config: bool = False
+    cloud_creds: bool = False
     plugins: list[str] = field(default_factory=list)
     extra_args: str | None = None
 

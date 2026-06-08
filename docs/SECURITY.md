@@ -111,6 +111,33 @@ When `--sync-config` is passed, paude mirrors your host `~/.claude` customizatio
 
 The copied statusline script is wired into the session's `settings.json` and runs inside the container under the same proxy-filtered network as the agent — it cannot exfiltrate data.
 
+## Cloud credential file passthrough (opt-in)
+
+`--cloud-creds` is **off by default**. Default sessions do not expose any host cloud credentials other than GCP (which is handled by the proxy/secret model).
+
+When `--cloud-creds` is passed, paude copies the following host credential files into the session at fixed paths under `/credentials/`, and rewrites the corresponding env vars so tools inside the container find them:
+
+| Host env var | Container path |
+|---|---|
+| `AWS_SHARED_CREDENTIALS_FILE` | `/credentials/aws-credentials` |
+| `AWS_CONFIG_FILE` | `/credentials/aws-config` |
+| `KUBECONFIG` | `/credentials/kubeconfig` |
+
+Only files that are **set and exist** on the host are copied. Unset vars and missing paths are silently skipped. Multi-path `KUBECONFIG` values (colon-separated) are not supported and are skipped. GCP Application Default Credentials (`~/.config/gcloud/application_default_credentials.json`) are not touched here — they are handled by paude's proxy/secret model.
+
+Files are **copied, not bind-mounted**: the container receives a snapshot at session start and cannot write back to the host credential store.
+
+### Threat delta with `--cloud-creds`
+
+| Threat | Status | Detail |
+|--------|--------|--------|
+| Agent uses real AWS credentials | Permitted (by design) | The agent can call AWS APIs. Only enable if you trust the workload |
+| Agent uses real kubeconfig credentials | Permitted (by design) | The agent can call the Kubernetes API. Only enable if you trust the workload |
+| Credential files exfiltrated via network | Constrained by proxy allowlist | The proxy still enforces egress filtering; AWS/kube API endpoints must be in the allowed-domains list |
+| Host credential files mutated | Blocked | Files are copied in, not bind-mounted; the container cannot modify the host copies |
+
+Use `--cloud-creds` only when the task explicitly requires AWS CLI, kubectl, or similar tools with real credentials, and only in sessions where the workload is trusted.
+
 ## Extra-args relief valve (opt-in, advanced)
 
 `--extra-args` is **off by default**. It appends raw flags directly to the `podman create` command, bypassing paude's curated safety flags. This is an escape hatch for capabilities paude does not expose (e.g. `--cap-add SYS_PTRACE`, `--device /dev/xyz`).
