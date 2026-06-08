@@ -148,8 +148,38 @@ paude create --dry-run
 | `openshift.build-resources` | yes | — | — | (none) |
 | `provider` | yes | yes | `--provider` | (none) |
 | `storage-class` | — | — | `--storage-class` | (none) |
+| `session.claude-oauth` | yes | — | `--claude-oauth` / `--no-claude-oauth` | `false` |
+| `session.cache` | yes | — | `--cache` / `--no-cache` | `false` |
+| `session.sync-config` | yes | — | `--sync-config` / `--no-sync-config` | `false` |
+| `session.nested` | yes | — | `--nested` | `false` |
+| `session.live` | yes | — | `--live` | `false` |
+| `session.read-only` | yes | — | `--read-only` | `false` |
+| `session.cloud-creds` | yes | — | `--cloud-creds` / `--no-cloud-creds` | `false` |
 
 > **Backend values**: `podman` (default), `docker`, or `openshift`.
+> **Session toggles**: All `session.*` keys are optional booleans, default `false`. A CLI flag always overrides the config value. See the [Session defaults](#session-defaults) section for the full `defaults.json` example.
+
+### Session defaults
+
+The `session` block in `~/.config/paude/defaults.json` lets you flip on or off boolean session flags so you do not have to repeat them on every `paude create` command. All seven keys map directly to the same-named CLI flags.
+
+```json
+{
+  "defaults": {
+    "session": {
+      "claude-oauth": true,
+      "cache": true,
+      "sync-config": true,
+      "nested": false,
+      "live": false,
+      "read-only": false,
+      "cloud-creds": false
+    }
+  }
+}
+```
+
+**Precedence**: CLI flag > `session` config value > built-in default (off). A `--no-<flag>` on the CLI overrides a `true` in config, and a plain `--<flag>` overrides a `false`. All keys are optional booleans; omitting a key (or setting it to `null`) leaves the built-in default in effect.
 
 ## Network Domains
 

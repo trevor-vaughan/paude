@@ -461,3 +461,54 @@ class TestUserDefaultsOtelEndpoint:
         )
         assert result.otel_endpoint.value == "http://project:4318"
         assert result.otel_endpoint.source == "paude.json"
+
+
+class TestSessionDefaults:
+    """Tests for session block parsing in user defaults."""
+
+    def test_session_block_parsed(self, tmp_path: Path):
+        """Session block fields are parsed correctly."""
+        config = tmp_path / "defaults.json"
+        config.write_text(
+            json.dumps(
+                {
+                    "defaults": {
+                        "session": {
+                            "claude-oauth": True,
+                            "cache": True,
+                            "live": False,
+                        }
+                    }
+                }
+            )
+        )
+        result = load_user_defaults(config)
+        assert result.session.claude_oauth is True
+        assert result.session.cache is True
+        assert result.session.live is False
+        assert result.session.nested is None  # unset stays None
+
+    def test_session_block_unknown_key_warns(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ):
+        """Unknown keys in session block trigger warnings."""
+        config = tmp_path / "defaults.json"
+        config.write_text(
+            json.dumps({"defaults": {"session": {"bogus": True}}})
+        )
+        load_user_defaults(config)
+        captured = capsys.readouterr()
+        assert "Unknown key 'bogus'" in captured.err
+
+    def test_no_session_block_all_none(self, tmp_path: Path):
+        """Session fields default to None when session block is missing."""
+        config = tmp_path / "defaults.json"
+        config.write_text(json.dumps({"defaults": {"agent": "claude"}}))
+        result = load_user_defaults(config)
+        assert result.session.claude_oauth is None
+        assert result.session.cache is None
+        assert result.session.sync_config is None
+        assert result.session.nested is None
+        assert result.session.live is None
+        assert result.session.read_only is None
+        assert result.session.cloud_creds is None

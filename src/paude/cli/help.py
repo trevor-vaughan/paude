@@ -113,6 +113,10 @@ _SECTIONS: tuple[HelpSection, ...] = (
                 "Copy host AWS/kube credential files into the session (opt-in)",
             ),
             (
+                "paude create --claude-oauth",
+                "Mount host Claude OAuth subscription credentials read-write so subscription auth works (claude + podman + Linux only; off by default)",  # noqa: E501
+            ),
+            (
                 "paude create --plugin owner/repo",
                 "Install a claude marketplace plugin (repeatable)",
             ),
@@ -219,6 +223,9 @@ _SECTIONS: tuple[HelpSection, ...] = (
             " flags; podman/docker only; requires PAUDE_EXTRA_ARGS_ACK=1).\n"
             "--cloud-creds copies host AWS/kube credential files into the session"
             " (opt-in; only files that exist are copied; GCP uses the proxy model).\n"
+            "--claude-oauth RW-bind-mounts ~/.claude/.credentials.json so Claude Code"
+            " can persist rotated OAuth tokens back to the host"
+            " (claude + podman + Linux only; off by default).\n"
             "See docs/SECURITY.md for full threat model."
         ),
     ),

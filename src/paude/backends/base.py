@@ -98,6 +98,7 @@ class SessionConfig:
     cache: bool = False
     sync_config: bool = False
     cloud_creds: bool = False
+    claude_oauth: bool = False
     plugins: list[str] = field(default_factory=list)
     extra_args: str | None = None
 

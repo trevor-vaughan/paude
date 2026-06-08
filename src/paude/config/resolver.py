@@ -44,6 +44,27 @@ class ResolvedCreateOptions:
     git: SettingValue[bool] = field(
         default_factory=lambda: SettingValue(False, "built-in")
     )
+    claude_oauth: SettingValue[bool] = field(
+        default_factory=lambda: SettingValue(False, "built-in")
+    )
+    cache: SettingValue[bool] = field(
+        default_factory=lambda: SettingValue(False, "built-in")
+    )
+    sync_config: SettingValue[bool] = field(
+        default_factory=lambda: SettingValue(False, "built-in")
+    )
+    nested: SettingValue[bool] = field(
+        default_factory=lambda: SettingValue(False, "built-in")
+    )
+    live: SettingValue[bool] = field(
+        default_factory=lambda: SettingValue(False, "built-in")
+    )
+    read_only: SettingValue[bool] = field(
+        default_factory=lambda: SettingValue(False, "built-in")
+    )
+    cloud_creds: SettingValue[bool] = field(
+        default_factory=lambda: SettingValue(False, "built-in")
+    )
     pvc_size: SettingValue[str] = field(
         default_factory=lambda: SettingValue("10Gi", "built-in")
     )
@@ -91,6 +112,13 @@ def resolve_create_options(
     cli_gpu: str | None,
     cli_allowed_domains: list[str] | None,
     cli_otel_endpoint: str | None = None,
+    cli_claude_oauth: bool | None = None,
+    cli_cache: bool | None = None,
+    cli_sync_config: bool | None = None,
+    cli_nested: bool | None = None,
+    cli_live: bool | None = None,
+    cli_read_only: bool | None = None,
+    cli_cloud_creds: bool | None = None,
     project_config: PaudeConfig | None,
     user_defaults: UserDefaults,
 ) -> ResolvedCreateOptions:
@@ -198,6 +226,22 @@ def resolve_create_options(
         user=user_defaults.openshift.build_resources,
         builtin=None,
     )
+
+    # --- Session toggles ---
+    for _name, _cli, _user in (
+        ("claude_oauth", cli_claude_oauth, user_defaults.session.claude_oauth),
+        ("cache", cli_cache, user_defaults.session.cache),
+        ("sync_config", cli_sync_config, user_defaults.session.sync_config),
+        ("nested", cli_nested, user_defaults.session.nested),
+        ("live", cli_live, user_defaults.session.live),
+        ("read_only", cli_read_only, user_defaults.session.read_only),
+        ("cloud_creds", cli_cloud_creds, user_defaults.session.cloud_creds),
+    ):
+        setattr(
+            result,
+            _name,
+            _resolve_scalar(cli=_cli, project=None, user=_user, builtin=False),
+        )
 
     # --- Domain resolution ---
     _resolve_domains(

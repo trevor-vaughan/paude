@@ -30,6 +30,7 @@ PAUDE_LABEL_OTEL_PORTS = "paude.io/otel-ports"
 PAUDE_LABEL_OTEL_ENDPOINT = "paude.io/otel-endpoint"
 PAUDE_LABEL_SYNC_CONFIG = "paude.io/sync-config"
 PAUDE_LABEL_CLOUD_CREDS = "paude.io/cloud-creds"
+PAUDE_LABEL_CLAUDE_OAUTH = "paude.io/claude-oauth"
 
 PROXY_BLOCKED_LOG_PATH = "/tmp/paude-proxy-blocked.log"  # noqa: S108
 

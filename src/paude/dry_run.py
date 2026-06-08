@@ -105,8 +105,13 @@ def _show_resolved_flags(
         typer.echo(f"  allowed-domains: {domains_display}  (built-in)")
 
     typer.echo(f"  rebuild: {flags.get('rebuild', False)}")
-    typer.echo(f"  sync-config: {flags.get('sync_config', False)}")
-    typer.echo(f"  cloud-creds: {flags.get('cloud_creds', False)}")
+    typer.echo(format_setting("live", resolved.live))
+    typer.echo(format_setting("nested", resolved.nested))
+    typer.echo(format_setting("read-only", resolved.read_only))
+    typer.echo(format_setting("sync-config", resolved.sync_config))
+    typer.echo(format_setting("cloud-creds", resolved.cloud_creds))
+    typer.echo(format_setting("claude-oauth", resolved.claude_oauth))
+    typer.echo(format_setting("cache", resolved.cache))
 
     backend_val = resolved.backend.value
     if backend_val == "openshift":

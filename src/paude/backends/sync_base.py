@@ -75,6 +75,7 @@ class BaseConfigSyncer(ABC):
 
     sync_config: bool = False
     cloud_creds: bool = False
+    claude_oauth: bool = False
 
     # -- abstract transport methods ----------------------------------------
 
@@ -117,6 +118,7 @@ class BaseConfigSyncer(ABC):
             self._sync_user_config(home, agent_name)
         self._sync_startup_scripts(home)
         self._sync_credfiles()
+        self._sync_claude_oauth()
 
     # -- shared step implementations ---------------------------------------
 
@@ -191,6 +193,29 @@ class BaseConfigSyncer(ABC):
                 str(cred.host_path),
                 cred.container_path,
                 context=f"copy {cred.env_var} credential file",
+            )
+
+    def _sync_claude_oauth(self) -> None:
+        """Copy host ~/.claude.json (OAuth account metadata) into the session.
+
+        No-op unless claude_oauth is set. The credentials file itself is a RW
+        bind-mount applied at create; only the metadata is copied here, landing
+        at ``$HOME/.claude.json`` in the container.
+        """
+        if not self.claude_oauth:
+            return
+        from paude.claude_oauth import ClaudeOAuthError, resolve_oauth_assets
+        from paude.constants import CONTAINER_HOME
+
+        try:
+            src = resolve_oauth_assets().claude_json_src
+        except ClaudeOAuthError:
+            return
+        if src.is_file():
+            self._copy_file(
+                str(src),
+                f"{CONTAINER_HOME}/.claude.json",
+                context="copy ~/.claude.json (claude-oauth)",
             )
 
     def _sync_startup_scripts(self, home: Path) -> None:

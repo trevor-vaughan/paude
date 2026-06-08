@@ -305,6 +305,28 @@ Key properties:
 
 See [Security Model](docs/SECURITY.md#cloud-credential-file-passthrough-opt-in) for the threat model.
 
+### Claude subscription auth (opt-in, Claude + podman + Linux only)
+
+If you authenticate Claude Code with a paid subscription (OAuth) rather than an API key, use `--claude-oauth` so the session can refresh tokens and write them back to the host.
+
+```bash
+# Use your Claude subscription inside the session
+paude create --claude-oauth my-project
+```
+
+Prerequisites: you must have signed in to Claude Code on the host first (so `~/.claude/.credentials.json` exists). Paude checks for this file at session creation time and errors if it is missing.
+
+Key properties:
+
+- **Opt-in** — off by default; only needed for OAuth/subscription auth. API key auth (`ANTHROPIC_API_KEY`) does not require this flag.
+- **claude + podman + Linux only** — errors out on other agents, Docker, OpenShift, or non-Linux hosts.
+- **RW bind-mount for token rotation** — unlike `--sync-config` (which copies files), `--claude-oauth` bind-mounts `~/.claude/.credentials.json` read-write so Claude Code can persist rotated OAuth refresh tokens back to the host. Only that single file is exposed; no other host path is mounted.
+- **`~/.claude.json` is copied** — account metadata is copied into the session (not mounted), so the container cannot modify the host copy.
+- **Network proxy stays active** — egress filtering is unchanged.
+- **Set as a default** — to avoid repeating the flag, add `"claude-oauth": true` to the `session` block in `~/.config/paude/defaults.json`.
+
+See [Security Model](docs/SECURITY.md#claude-subscription-auth-opt-in) for the threat model.
+
 ### Environment Variables
 
 Pass extra environment variables into the container at creation time.

@@ -142,6 +142,29 @@ Files are **copied, not bind-mounted**: the container receives a snapshot at ses
 
 Use `--cloud-creds` only when the task explicitly requires AWS CLI, kubectl, or similar tools with real credentials, and only in sessions where the workload is trusted.
 
+## Claude subscription auth (opt-in)
+
+`--claude-oauth` is **off by default**. Default sessions have no bind-mount on `~/.claude/.credentials.json`; API key auth (`ANTHROPIC_API_KEY`) or Vertex AI credentials are unaffected by this flag.
+
+When `--claude-oauth` is passed, paude RW-bind-mounts the single host file `~/.claude/.credentials.json` into the session at `/home/paude/.claude/.credentials.json`. This allows Claude Code inside the session to persist rotated OAuth refresh tokens back to the host — required for OAuth-based subscription auth to survive across token refreshes. It is only supported on podman + Linux with the `claude` agent; passing it on Docker, OpenShift, non-Linux hosts, or non-claude agents is an error. Paude also checks that the credentials file exists before creating the session, and errors if it is missing.
+
+`~/.claude.json` (account metadata) is **copied, not mounted**: the container receives a snapshot and cannot write back to the host copy.
+
+Unlike `--sync-config`, which copies an entire directory tree as a read-only snapshot, `--claude-oauth` exposes a single named host file with write permission. No other host path is mounted.
+
+### Threat delta with `--claude-oauth`
+
+| Threat | Status | Detail |
+|--------|--------|--------|
+| Agent reads/writes `~/.claude/.credentials.json` on the host | Permitted (by design) | Required for OAuth token rotation; limited to this one file |
+| Agent reaches host filesystem outside `.credentials.json` | Blocked | Only that single file is bind-mounted; no other host path is exposed |
+| OAuth token raced during concurrent use | Accepted risk | Host and session share one token file; running Claude Code on the host and inside a session at the same time can race a token refresh |
+| `~/.claude.json` mutated by the container | Blocked | Account metadata is copied in, not mounted; the container cannot modify the host copy |
+| Data exfiltration via network | Blocked | The network-filtering proxy remains mandatory; egress control is unchanged |
+| Privilege escalation | Blocked | Non-root user; standard Podman isolation unchanged |
+
+Use `--claude-oauth` only when you authenticate via a Claude Code subscription (OAuth). If you use an Anthropic API key or Vertex AI credentials, this flag is not needed.
+
 ## Extra-args relief valve (opt-in, advanced)
 
 `--extra-args` is **off by default**. It appends raw flags directly to the `podman create` command, bypassing paude's curated safety flags. This is an escape hatch for capabilities paude does not expose (e.g. `--cap-add SYS_PTRACE`, `--device /dev/xyz`).

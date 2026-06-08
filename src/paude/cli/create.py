@@ -15,6 +15,7 @@ from paude.cli.helpers import (
     _parse_agent_args,
     _prepare_session_create,
 )
+from paude.platform import is_linux
 
 
 @app.command("create")
@@ -186,7 +187,7 @@ def session_create(
         ),
     ] = None,
     live: Annotated[
-        bool,
+        bool | None,
         typer.Option(
             "--live",
             help=(
@@ -195,7 +196,7 @@ def session_create(
                 "only. The network-filtering proxy stays active. See docs/SECURITY.md."
             ),
         ),
-    ] = False,
+    ] = None,
     mount: Annotated[
         list[str] | None,
         typer.Option(
@@ -219,7 +220,7 @@ def session_create(
         ),
     ] = None,
     read_only: Annotated[
-        bool,
+        bool | None,
         typer.Option(
             "--read-only",
             help=(
@@ -227,7 +228,7 @@ def session_create(
                 "without modifying the host)."
             ),
         ),
-    ] = False,
+    ] = None,
     git_init_flag: Annotated[
         bool,
         typer.Option(
@@ -237,7 +238,7 @@ def session_create(
         ),
     ] = False,
     nested: Annotated[
-        bool,
+        bool | None,
         typer.Option(
             "--nested",
             help=(
@@ -246,9 +247,9 @@ def session_create(
                 "active. Reduces isolation (SELinux off); see docs/SECURITY.md."
             ),
         ),
-    ] = False,
+    ] = None,
     cache: Annotated[
-        bool,
+        bool | None,
         typer.Option(
             "--cache/--no-cache",
             help=(
@@ -256,9 +257,9 @@ def session_create(
                 "(npm, pip, uv, cargo, go, ...) across sessions."
             ),
         ),
-    ] = False,
+    ] = None,
     sync_config: Annotated[
-        bool,
+        bool | None,
         typer.Option(
             "--sync-config/--no-sync-config",
             help=(
@@ -268,9 +269,9 @@ def session_create(
                 "the container cannot modify host config. Claude agents only."
             ),
         ),
-    ] = False,
+    ] = None,
     cloud_creds: Annotated[
-        bool,
+        bool | None,
         typer.Option(
             "--cloud-creds/--no-cloud-creds",
             help=(
@@ -281,7 +282,18 @@ def session_create(
                 "See docs/SECURITY.md for the threat model."
             ),
         ),
-    ] = False,
+    ] = None,
+    claude_oauth: Annotated[
+        bool | None,
+        typer.Option(
+            "--claude-oauth/--no-claude-oauth",
+            help="Mount your host Claude Code OAuth subscription credentials "
+            "(~/.claude/.credentials.json) read-write so subscription auth works "
+            "in the session. Claude agent + podman + Linux only. Off by default; "
+            "grants the container write access to that one host file. See "
+            "docs/SECURITY.md.",
+        ),
+    ] = None,
     plugins: Annotated[
         list[str] | None,
         typer.Option(
@@ -360,6 +372,13 @@ def session_create(
         cli_gpu=cli_gpu,
         cli_allowed_domains=allowed_domains,
         cli_otel_endpoint=otel_endpoint,
+        cli_cache=cache,
+        cli_sync_config=sync_config,
+        cli_nested=nested,
+        cli_live=live,
+        cli_read_only=read_only,
+        cli_cloud_creds=cloud_creds,
+        cli_claude_oauth=claude_oauth,
         project_config=config,
         user_defaults=user_defaults,
     )
@@ -379,6 +398,13 @@ def session_create(
     r_openshift_resources = resolved.openshift_resources.value
     r_openshift_build_resources = resolved.openshift_build_resources.value
     r_otel_endpoint = resolved.otel_endpoint.value
+    r_cache = resolved.cache.value
+    r_sync_config = resolved.sync_config.value
+    r_nested = resolved.nested.value
+    r_live = resolved.live.value
+    r_read_only = resolved.read_only.value
+    r_cloud_creds = resolved.cloud_creds.value
+    r_claude_oauth = resolved.claude_oauth.value
 
     # Use resolved domains, or fall back to ["default"] if nothing configured
     r_allowed_domains: list[str] | None = (
@@ -411,8 +437,6 @@ def session_create(
                 "rebuild": rebuild,
                 "verbose": verbose,
                 "claude_args": parsed_args,
-                "sync_config": sync_config,
-                "cloud_creds": cloud_creds,
             },
             resolved=resolved,
         )
@@ -435,7 +459,7 @@ def session_create(
             )
             raise typer.Exit(1)
         # --mount turns on the live-bind machinery (host-owned files, proxy active).
-        live = True
+        r_live = True
         # Pre-validate specs so duplicate/invalid names fail before any backend work.
         from paude.backends.podman.live import parse_mount_spec
 
@@ -456,19 +480,58 @@ def session_create(
                 raise typer.Exit(1)
             seen_names.add(container_name)
 
-    if live and r_backend == BackendType.openshift:
+    if r_live and r_backend == BackendType.openshift:
         typer.echo(
             "Error: --live is not supported with --backend openshift.",
             err=True,
         )
         raise typer.Exit(1)
 
-    if nested and r_backend == BackendType.openshift:
+    if r_nested and r_backend == BackendType.openshift:
         typer.echo(
             "Error: --nested is not supported with --backend openshift.",
             err=True,
         )
         raise typer.Exit(1)
+
+    if r_claude_oauth:
+        if r_agent != "claude":
+            typer.echo(
+                "Error: --claude-oauth is only supported with the claude agent.",
+                err=True,
+            )
+            raise typer.Exit(1)
+        # Openshift check is intentionally before the generic non-podman catch-all:
+        # it gives a clearer, backend-specific message even though openshift is
+        # also non-podman.
+        if r_backend == BackendType.openshift:
+            typer.echo(
+                "Error: --claude-oauth is not supported with --backend openshift.",
+                err=True,
+            )
+            raise typer.Exit(1)
+        if r_backend != BackendType.podman:
+            typer.echo(
+                "Error: --claude-oauth requires the podman backend.",
+                err=True,
+            )
+            raise typer.Exit(1)
+        if not is_linux():
+            typer.echo(
+                "Error: --claude-oauth requires Linux (podman bind-mounts are "
+                "Linux-only).",
+                err=True,
+            )
+            raise typer.Exit(1)
+        from paude.claude_oauth import ClaudeOAuthError, resolve_oauth_assets
+
+        try:
+            # Validate host credentials exist now; the backend applies the
+            # mount/copy at create time (see PodmanBackend).
+            resolve_oauth_assets()
+        except ClaudeOAuthError as e:
+            typer.echo(f"Error: {e}", err=True)
+            raise typer.Exit(1) from None
 
     if extra_args is not None:
         if r_backend == BackendType.openshift:
@@ -544,7 +607,7 @@ def session_create(
     from paude.backends.podman.live import DEFAULT_LIVE_MASK
 
     effective_live_mask = (
-        (live_mask if live_mask else list(DEFAULT_LIVE_MASK)) if live else []
+        (live_mask if live_mask else list(DEFAULT_LIVE_MASK)) if r_live else []
     )
 
     for _m in effective_live_mask:
@@ -557,7 +620,7 @@ def session_create(
             )
             raise typer.Exit(1)
 
-    if live and r_git:
+    if r_live and r_git:
         typer.echo(
             "Note: --git is ignored in --live mode; the workspace syncs via the "
             "bind-mount, not a git remote.",
@@ -565,7 +628,7 @@ def session_create(
         )
         r_git = False
 
-    if live:
+    if r_live:
         from datetime import UTC, datetime
 
         from paude import git_checkpoint
@@ -608,7 +671,7 @@ def session_create(
         # Apply cloud credential env-var rewrites so the container env points at
         # the fixed in-container paths under /credentials/. Files are copied in
         # at start time by the ConfigSyncer (cloud_creds=True).
-        if cloud_creds:
+        if r_cloud_creds:
             from paude.credfiles import credfile_env_overrides, resolve_credfiles
 
             env.update(credfile_env_overrides(resolve_credfiles()))
@@ -635,14 +698,15 @@ def session_create(
             gpu=r_gpu,
             otel_ports=otel_ports,
             otel_endpoint=r_otel_endpoint,
-            live=live,
+            live=r_live,
             live_mask=effective_live_mask,
             mount_dirs=mount_specs,
-            nested=nested,
-            read_only=read_only,
-            cache=cache,
-            sync_config=sync_config,
-            cloud_creds=cloud_creds,
+            nested=r_nested,
+            read_only=r_read_only,
+            cache=r_cache,
+            sync_config=r_sync_config,
+            cloud_creds=r_cloud_creds,
+            claude_oauth=r_claude_oauth,
             plugins=plugins or [],
             extra_args=extra_args,
         )

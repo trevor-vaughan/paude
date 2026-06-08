@@ -2699,3 +2699,139 @@ def test_update_passes_agent_selection(mock_update: MagicMock) -> None:
 
     assert result.exit_code == 0, result.output
     mock_update.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# Config-backed boolean flags (tri-state wiring)
+# ---------------------------------------------------------------------------
+
+
+def test_cache_enabled_by_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """cache:true in defaults.json enables cache when no CLI flag is given."""
+    xdg = tmp_path / "xdg-config"
+    paude_dir = xdg / "paude"
+    paude_dir.mkdir(parents=True)
+    (paude_dir / "defaults.json").write_text(
+        '{"defaults":{"session":{"cache":true}}}'
+    )
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    result = runner.invoke(app, ["create", "--dry-run", "probe"])
+
+    assert result.exit_code == 0, result.output
+    assert "cache: True" in result.stdout
+
+
+def test_no_cache_overrides_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--no-cache overrides cache:true in defaults.json."""
+    xdg = tmp_path / "xdg-config"
+    paude_dir = xdg / "paude"
+    paude_dir.mkdir(parents=True)
+    (paude_dir / "defaults.json").write_text(
+        '{"defaults":{"session":{"cache":true}}}'
+    )
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    result = runner.invoke(app, ["create", "--dry-run", "--no-cache", "probe"])
+
+    assert result.exit_code == 0, result.output
+    assert "cache: False" in result.stdout
+
+
+# ---------------------------------------------------------------------------
+# --claude-oauth CLI option
+# ---------------------------------------------------------------------------
+
+
+def test_claude_oauth_non_claude_agent_errors() -> None:
+    """--claude-oauth with a non-claude agent exits 1 with an informative error."""
+    result = runner.invoke(
+        app, ["create", "--agent", "opencode", "--claude-oauth"]
+    )
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code == 1
+    assert "claude" in output.lower()
+
+
+def test_claude_oauth_openshift_rejected() -> None:
+    """--claude-oauth with --backend openshift exits 1 with an informative error."""
+    result = runner.invoke(
+        app, ["create", "--backend", "openshift", "--claude-oauth"]
+    )
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code == 1
+    assert "openshift" in output.lower()
+
+
+def test_claude_oauth_dry_run_shows_enabled() -> None:
+    """--claude-oauth is shown as enabled in dry-run output."""
+    result = runner.invoke(app, ["create", "--claude-oauth", "--dry-run", "probe"])
+    assert result.exit_code == 0
+    assert "claude-oauth: True" in result.stdout
+
+
+def test_claude_oauth_missing_credentials_errors(monkeypatch) -> None:
+    """When credentials are missing, --claude-oauth exits 1 with an error message."""
+    import paude.claude_oauth as co
+
+    def _raise(*a, **k):
+        raise co.ClaudeOAuthError("no credentials")
+
+    monkeypatch.setattr(co, "resolve_oauth_assets", _raise)
+    result = runner.invoke(app, ["create", "--claude-oauth", "probe"])
+    output = result.stdout + (getattr(result, "stderr", "") or "")
+    assert result.exit_code == 1
+    assert "credential" in output.lower() or "no credentials" in output.lower()
+
+
+def test_claude_oauth_docker_rejected() -> None:
+    """--claude-oauth with --backend docker exits 1 requiring podman."""
+    result = runner.invoke(app, ["create", "--backend", "docker", "--claude-oauth"])
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code == 1
+    assert "podman" in output.lower()
+
+
+def test_claude_oauth_requires_linux(monkeypatch) -> None:
+    """--claude-oauth on a non-Linux host exits 1 with a Linux requirement error."""
+    monkeypatch.setattr("paude.cli.create.is_linux", lambda: False)
+    result = runner.invoke(app, ["create", "--claude-oauth"])
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code == 1
+    assert "linux" in output.lower()
+
+
+def test_claude_oauth_enabled_by_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """claude-oauth:true in defaults.json enables claude-oauth when no CLI flag is given."""
+    xdg = tmp_path / "xdg-config"
+    paude_dir = xdg / "paude"
+    paude_dir.mkdir(parents=True)
+    (paude_dir / "defaults.json").write_text(
+        '{"defaults":{"session":{"claude-oauth":true}}}'
+    )
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    result = runner.invoke(app, ["create", "--dry-run", "probe"])
+
+    assert result.exit_code == 0, result.output
+    assert "claude-oauth: True" in result.stdout
+
+
+def test_no_claude_oauth_overrides_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--no-claude-oauth overrides claude-oauth:true in defaults.json."""
+    xdg = tmp_path / "xdg-config"
+    paude_dir = xdg / "paude"
+    paude_dir.mkdir(parents=True)
+    (paude_dir / "defaults.json").write_text(
+        '{"defaults":{"session":{"claude-oauth":true}}}'
+    )
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    result = runner.invoke(app, ["create", "--dry-run", "--no-claude-oauth", "probe"])
+
+    assert result.exit_code == 0, result.output
+    assert "claude-oauth: False" in result.stdout

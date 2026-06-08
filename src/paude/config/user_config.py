@@ -21,6 +21,19 @@ class OpenShiftDefaults:
 
 
 @dataclass
+class SessionDefaults:
+    """User-level default toggles for boolean session flags (None = unset)."""
+
+    claude_oauth: bool | None = None
+    cache: bool | None = None
+    sync_config: bool | None = None
+    nested: bool | None = None
+    live: bool | None = None
+    read_only: bool | None = None
+    cloud_creds: bool | None = None
+
+
+@dataclass
 class UserDefaults:
     """User-level default configuration.
 
@@ -39,6 +52,7 @@ class UserDefaults:
     allowed_domains: list[str] = field(default_factory=list)
     otel_endpoint: str | None = None
     openshift: OpenShiftDefaults = field(default_factory=OpenShiftDefaults)
+    session: SessionDefaults = field(default_factory=SessionDefaults)
 
 
 # Keys allowed in the top-level "defaults" object
@@ -54,10 +68,22 @@ _KNOWN_KEYS = {
     "allowed-domains",
     "otel-endpoint",
     "openshift",
+    "session",
 }
 
 # Keys allowed inside "openshift"
 _KNOWN_OPENSHIFT_KEYS = {"context", "namespace", "resources", "build-resources"}
+
+# Keys allowed inside "session"
+_KNOWN_SESSION_KEYS = {
+    "claude-oauth",
+    "cache",
+    "sync-config",
+    "nested",
+    "live",
+    "read-only",
+    "cloud-creds",
+}
 
 
 def _paude_config_dir() -> Path:
@@ -167,6 +193,26 @@ def _parse_defaults(data: dict[str, Any], path: Path) -> UserDefaults:
     if not isinstance(allowed_domains, list):
         allowed_domains = []
 
+    session_data = data.get("session", {})
+    if isinstance(session_data, dict):
+        _warn_unknown_keys(session_data, _KNOWN_SESSION_KEYS, path)
+
+        def _b(key: str) -> bool | None:
+            v = session_data.get(key)
+            return v if isinstance(v, bool) else None
+
+        session = SessionDefaults(
+            claude_oauth=_b("claude-oauth"),
+            cache=_b("cache"),
+            sync_config=_b("sync-config"),
+            nested=_b("nested"),
+            live=_b("live"),
+            read_only=_b("read-only"),
+            cloud_creds=_b("cloud-creds"),
+        )
+    else:
+        session = SessionDefaults()
+
     return UserDefaults(
         backend=data.get("backend"),
         agent=data.get("agent"),
@@ -179,4 +225,5 @@ def _parse_defaults(data: dict[str, Any], path: Path) -> UserDefaults:
         allowed_domains=allowed_domains,
         otel_endpoint=data.get("otel-endpoint"),
         openshift=openshift,
+        session=session,
     )

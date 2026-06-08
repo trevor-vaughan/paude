@@ -32,6 +32,7 @@ from paude.backends.podman.run_config import build_run_config
 from paude.backends.shared import (
     PAUDE_LABEL_AGENT,
     PAUDE_LABEL_APP,
+    PAUDE_LABEL_CLAUDE_OAUTH,
     PAUDE_LABEL_CLOUD_CREDS,
     PAUDE_LABEL_CREATED,
     PAUDE_LABEL_DOMAINS,
@@ -200,8 +201,12 @@ class PodmanBackend:
         labels = self._get_session_labels(session_name)
         sync_config = labels.get(PAUDE_LABEL_SYNC_CONFIG) == "1"
         cloud_creds = labels.get(PAUDE_LABEL_CLOUD_CREDS) == "1"
+        claude_oauth = labels.get(PAUDE_LABEL_CLAUDE_OAUTH) == "1"
         ConfigSyncer(
-            self._engine, sync_config=sync_config, cloud_creds=cloud_creds
+            self._engine,
+            sync_config=sync_config,
+            cloud_creds=cloud_creds,
+            claude_oauth=claude_oauth,
         ).sync(cname, agent_name)
 
     def _sync_sandbox_config(self, cname: str, session_name: str) -> None:
@@ -304,6 +309,8 @@ class PodmanBackend:
             labels[PAUDE_LABEL_SYNC_CONFIG] = "1"
         if config.cloud_creds:
             labels[PAUDE_LABEL_CLOUD_CREDS] = "1"
+        if config.claude_oauth:
+            labels[PAUDE_LABEL_CLAUDE_OAUTH] = "1"
         labels[PAUDE_LABEL_DOMAINS] = ",".join(config.allowed_domains)
         if config.proxy_image:
             labels[PAUDE_LABEL_PROXY_IMAGE] = config.proxy_image
@@ -359,6 +366,11 @@ class PodmanBackend:
         mounts = list(config.mounts)
         mounts.extend(["-v", f"{vname}:/pvc"])
         mounts.extend(run_cfg.mounts)
+
+        if config.claude_oauth:
+            from paude.claude_oauth import resolve_oauth_assets
+
+            mounts.extend(["-v", resolve_oauth_assets().credentials_mount])
 
         # Ensure and mount shared cache volumes when opt-in flag is set
         if config.cache:

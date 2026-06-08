@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from paude.backends.shared import PAUDE_LABEL_CLAUDE_OAUTH, PAUDE_LABEL_SYNC_CONFIG
 from paude.backends.sync_base import CONFIG_PATH, BaseConfigSyncer
 
 USER_CONFIG_PATH = f"{CONFIG_PATH}/user-config"
@@ -116,7 +117,6 @@ class TestSyncConfigThreading:
         from unittest.mock import MagicMock
 
         from paude.backends.podman import backend as backend_mod
-        from paude.backends.shared import PAUDE_LABEL_SYNC_CONFIG
 
         captured: dict[str, object] = {}
 
@@ -127,8 +127,10 @@ class TestSyncConfigThreading:
                 *,
                 sync_config: bool = False,
                 cloud_creds: bool = False,
+                claude_oauth: bool = False,
             ) -> None:
                 captured["sync_config"] = sync_config
+                captured["claude_oauth"] = claude_oauth
 
             def sync(self, cname: str, agent_name: str) -> None:
                 captured["synced"] = (cname, agent_name)
@@ -142,12 +144,13 @@ class TestSyncConfigThreading:
         be = object.__new__(backend_mod.PodmanBackend)
         be._engine = MagicMock()
         be._get_session_labels = MagicMock(  # type: ignore[method-assign]
-            return_value={PAUDE_LABEL_SYNC_CONFIG: "1"}
+            return_value={PAUDE_LABEL_SYNC_CONFIG: "1", PAUDE_LABEL_CLAUDE_OAUTH: "1"}
         )
 
         be._sync_host_config("paude-x", "claude", session_name="x")
 
         assert captured["sync_config"] is True
+        assert captured["claude_oauth"] is True
         assert captured["synced"] == ("paude-x", "claude")
 
     def test_backend_label_absent_means_off(
@@ -166,8 +169,10 @@ class TestSyncConfigThreading:
                 *,
                 sync_config: bool = False,
                 cloud_creds: bool = False,
+                claude_oauth: bool = False,
             ) -> None:
                 captured["sync_config"] = sync_config
+                captured["claude_oauth"] = claude_oauth
 
             def sync(self, cname: str, agent_name: str) -> None:
                 pass
@@ -183,6 +188,7 @@ class TestSyncConfigThreading:
         be._sync_host_config("paude-x", "claude", session_name="x")
 
         assert captured["sync_config"] is False
+        assert captured["claude_oauth"] is False
 
 
 class TestSyncUserConfigDisabled:

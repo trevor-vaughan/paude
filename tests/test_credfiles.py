@@ -144,8 +144,11 @@ class RecordingSyncer(BaseConfigSyncer):
     logic (_sync_config_files, _sync_credfiles) without a real container.
     """
 
-    def __init__(self, *, cloud_creds: bool = False) -> None:
+    def __init__(
+        self, *, cloud_creds: bool = False, claude_oauth: bool = False
+    ) -> None:
         self.cloud_creds = cloud_creds
+        self.claude_oauth = claude_oauth
         self.sync_config = False
         self._target = "paude-test"
         self.copies: list[tuple[str, str]] = []
@@ -235,3 +238,79 @@ def test_sync_config_files_skips_credfiles_when_disabled(tmp_path: Path) -> None
         syncer._sync_config_files("claude")
 
     assert syncer.copies == []
+
+
+# ---------------------------------------------------------------------------
+# BaseConfigSyncer._sync_claude_oauth (via recording fake)
+# ---------------------------------------------------------------------------
+
+
+def _make_oauth_home(home: Path) -> Path:
+    """Populate a fake home with ~/.claude/.credentials.json and ~/.claude.json.
+
+    Returns the host ~/.claude.json path (the file _sync_claude_oauth copies).
+    """
+    (home / ".claude").mkdir()
+    (home / ".claude" / ".credentials.json").write_text('{"claudeAiOauth": {}}')
+    claude_json = home / ".claude.json"
+    claude_json.write_text('{"oauthAccount": {}}')
+    return claude_json
+
+
+def test_sync_claude_oauth_copies_claude_json(tmp_path: Path) -> None:
+    """_sync_claude_oauth copies host ~/.claude.json to /home/paude/.claude.json."""
+    claude_json = _make_oauth_home(tmp_path)
+
+    syncer = RecordingSyncer(claude_oauth=True)
+    with patch("paude.claude_oauth.Path.home", return_value=tmp_path):
+        syncer._sync_claude_oauth()
+
+    assert (str(claude_json), "/home/paude/.claude.json") in syncer.copies
+
+
+def test_sync_claude_oauth_noop_when_disabled(tmp_path: Path) -> None:
+    """_sync_claude_oauth does nothing when claude_oauth is False."""
+    _make_oauth_home(tmp_path)
+
+    syncer = RecordingSyncer(claude_oauth=False)
+    with patch("paude.claude_oauth.Path.home", return_value=tmp_path):
+        syncer._sync_claude_oauth()
+
+    assert syncer.copies == []
+
+
+def test_sync_claude_oauth_noop_when_assets_unresolvable(tmp_path: Path) -> None:
+    """_sync_claude_oauth swallows ClaudeOAuthError (missing credentials)."""
+    # No ~/.claude/.credentials.json: resolve_oauth_assets raises, handled as no-op.
+    syncer = RecordingSyncer(claude_oauth=True)
+    with patch("paude.claude_oauth.Path.home", return_value=tmp_path):
+        syncer._sync_claude_oauth()
+
+    assert syncer.copies == []
+
+
+def test_sync_claude_oauth_skips_when_claude_json_absent(tmp_path: Path) -> None:
+    """_sync_claude_oauth copies nothing when ~/.claude.json does not exist."""
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / ".credentials.json").write_text("{}")
+    # No ~/.claude.json on the host.
+
+    syncer = RecordingSyncer(claude_oauth=True)
+    with patch("paude.claude_oauth.Path.home", return_value=tmp_path):
+        syncer._sync_claude_oauth()
+
+    assert syncer.copies == []
+
+
+def test_sync_config_files_calls_sync_claude_oauth_when_enabled(tmp_path: Path) -> None:
+    """_sync_config_files invokes _sync_claude_oauth when claude_oauth is set."""
+    claude_json = _make_oauth_home(tmp_path)
+
+    syncer = RecordingSyncer(claude_oauth=True)
+    with (
+        patch("paude.backends.sync_base.Path.home", return_value=tmp_path),
+        patch("paude.claude_oauth.Path.home", return_value=tmp_path),
+    ):
+        syncer._sync_config_files("claude")
+
+    assert (str(claude_json), "/home/paude/.claude.json") in syncer.copies

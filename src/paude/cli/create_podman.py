@@ -52,6 +52,7 @@ def create_podman_session(
     cache: bool = False,
     sync_config: bool = False,
     cloud_creds: bool = False,
+    claude_oauth: bool = False,
     plugins: list[str] | None = None,
     extra_args: str | None = None,
 ) -> None:
@@ -131,6 +132,7 @@ def create_podman_session(
         cache=cache,
         sync_config=sync_config,
         cloud_creds=cloud_creds,
+        claude_oauth=claude_oauth,
         plugins=plugins or [],
         extra_args=extra_args,
     )

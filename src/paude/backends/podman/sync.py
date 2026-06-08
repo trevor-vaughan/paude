@@ -56,11 +56,13 @@ class ConfigSyncer(BaseConfigSyncer):
         *,
         sync_config: bool = False,
         cloud_creds: bool = False,
+        claude_oauth: bool = False,
     ) -> None:
         self._engine = engine
         self._target = ""
         self.sync_config = sync_config
         self.cloud_creds = cloud_creds
+        self.claude_oauth = claude_oauth
 
     def sync(self, cname: str, agent_name: str) -> None:
         """Run a full config sync to /credentials/ in the container.
