@@ -129,6 +129,26 @@ paude connect my-project
 git pull paude-my-project main
 ```
 
+### Live-mount mode (opt-in, podman + Linux only)
+
+Instead of git-based sync, `--live` bind-mounts your working directory directly into the container. Edits made by the agent appear on your host immediately, owned by your user.
+
+```bash
+# Real-time workspace sync; agent edits appear on host as they happen
+paude create --live --yolo my-project
+
+# Mask additional directories (beyond the defaults: node_modules, .venv, target)
+paude create --live --live-mask dist --live-mask build my-project
+```
+
+Key properties:
+
+- **Opt-in** — default sessions use git sync and have no bind-mounts.
+- **podman + Linux only** — errors out on Docker, OpenShift, or non-Linux hosts.
+- **Network proxy stays active** — egress filtering is unchanged; the agent cannot exfiltrate data.
+- **Masked directories** are isolated per session with anonymous volumes; the agent sees an empty overlay for those paths and cannot touch the host copies.
+- **`--git` is ignored** in live mode (a notice is printed); `paude remote add` is also refused on live sessions.
+
 **You'll know it's working when**: For CLI agents, `paude connect` shows the agent interface and `git pull` brings back commits. For OpenClaw, `paude connect` prints a URL — open it in your browser.
 
 ### OpenTelemetry Export

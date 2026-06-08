@@ -15,6 +15,7 @@ from paude.backends.shared import (
     PAUDE_LABEL_APP,
     PAUDE_LABEL_CREATED,
     PAUDE_LABEL_DOMAINS,
+    PAUDE_LABEL_LIVE,
     PAUDE_LABEL_PROVIDER,
     PAUDE_LABEL_SESSION,
     PAUDE_LABEL_VERSION,
@@ -169,6 +170,7 @@ def build_session_from_container(
     agent_name = labels.get(PAUDE_LABEL_AGENT, "claude")
     provider_name = labels.get(PAUDE_LABEL_PROVIDER)
     version = labels.get(PAUDE_LABEL_VERSION)
+    live = labels.get(PAUDE_LABEL_LIVE) == "1"
 
     return Session(
         name=name,
@@ -181,6 +183,7 @@ def build_session_from_container(
         agent=agent_name,
         provider=provider_name,
         version=version,
+        live=live,
     )
 
 

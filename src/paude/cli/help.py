@@ -122,6 +122,14 @@ _SECTIONS: tuple[HelpSection, ...] = (
                 "paude create --otel-endpoint http://collector:4318",
                 "Export agent telemetry to OTLP collector",
             ),
+            (
+                "paude create --live --yolo",
+                "Live-mount host workspace (podman + Linux only; proxy stays active)",
+            ),
+            (
+                "paude create --live --live-mask dist --live-mask build",
+                "Live-mount, masking extra dirs with per-session volumes",
+            ),
         ),
     ),
     HelpSection(
@@ -150,7 +158,10 @@ _SECTIONS: tuple[HelpSection, ...] = (
             "Combining --yolo with --allowed-domains all"
             " is maximum risk mode.\n"
             "PAUDE_GITHUB_TOKEN is explicit only;"
-            " host GH_TOKEN is never auto-propagated."
+            " host GH_TOKEN is never auto-propagated.\n"
+            "--live bind-mounts the host workspace (podman + Linux only);"
+            " the network proxy remains mandatory in live mode.\n"
+            "See docs/SECURITY.md for full threat model."
         ),
     ),
     HelpSection(

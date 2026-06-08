@@ -16,6 +16,15 @@ def is_macos() -> bool:
     return platform.system() == "Darwin"
 
 
+def is_linux() -> bool:
+    """Check if running on Linux.
+
+    Returns:
+        True if running on Linux, False otherwise.
+    """
+    return platform.system() == "Linux"
+
+
 def get_podman_machine_dns() -> str | None:
     """Get the DNS IP address from the podman machine VM.
 

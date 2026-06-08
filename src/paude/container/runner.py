@@ -110,10 +110,18 @@ class ContainerRunner:
         command: list[str] | None = None,
         secrets: list[str] | None = None,
         gpu: str | None = None,
+        userns: str | None = None,
+        user: str | None = None,
         dns: list[str] | None = None,
         ports: list[tuple[int, int]] | None = None,
     ) -> str:
         """Create a container without starting it.
+
+        Args:
+            userns: User namespace mode (e.g. ``keep-id:uid=1000,gid=1000``).
+                Used by live mode to remap host UID/GID into the container.
+            user: User[:group] to run the container process as (e.g. ``1000:1000``).
+                Paired with ``userns`` for live-mount host-identity mapping.
 
         Returns:
             Container ID.
@@ -135,6 +143,11 @@ class ContainerRunner:
 
         if gpu:
             args.extend(self._engine.gpu_args(gpu))
+
+        if userns:
+            args.extend(["--userns", userns])
+        if user:
+            args.extend(["--user", user])
 
         if network:
             net_spec = f"{network}:ip={network_ip}" if network_ip else network

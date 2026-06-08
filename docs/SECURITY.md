@@ -59,6 +59,28 @@ These risks are accepted by design:
 2. **Secrets readable**: `.env` files in workspace are readable. Mitigation: network filtering prevents exfiltration; don't use `--allowed-domains all` with sensitive workspaces.
 3. **No audit logging**: Commands executed aren't logged. This is a forensics gap, not a security breach vector.
 
+## Live-mount mode (opt-in)
+
+`--live` is **off by default**. Default sessions retain the strict no-bind-mount model where paude controls all mounts; the agent never sees the host filesystem directly.
+
+When `--live` is passed, the host working directory is bind-mounted into the container at `/pvc/workspace`. This is the single sanctioned exception to paude's "paude controls all mounts" rule. It is only supported on podman + Linux; passing `--live` on Docker, OpenShift, or a non-Linux host is an error.
+
+The network-filtering proxy remains **mandatory** in live mode. Egress control is unchanged — the agent still cannot reach arbitrary network destinations.
+
+### Threat delta in live mode
+
+| Threat | Status | Detail |
+|--------|--------|--------|
+| Agent reads/writes host workspace | Permitted (by design) | Files are owned by the host UID (`--userns=keep-id`); the agent writes as you, not root |
+| Agent reaches host filesystem outside the workspace | Blocked | Only the working directory is bind-mounted |
+| Agent accesses the podman socket | Blocked | Socket is not mounted; container cannot manage other containers |
+| Privilege escalation | Blocked | Non-root user; standard Podman isolation unchanged |
+| Data exfiltration via network | Blocked | Proxy allowlist is unchanged; live mode does not widen egress |
+
+Masked directories (`node_modules`, `.venv`, `target` by default; configurable with `--live-mask`) are isolated per session using anonymous volumes — the agent sees an empty overlay for those paths and cannot read or modify the host copies.
+
+Socket mode, nested container mode, and other privileged escapes remain unsupported regardless of `--live`.
+
 ## Unsupported devcontainer Properties (Security)
 
 These properties are ignored for security reasons:

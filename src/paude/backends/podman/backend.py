@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,6 +25,7 @@ from paude.backends.podman.helpers import (
     proxy_container_name,
     volume_name,
 )
+from paude.backends.podman.live import build_live_args, live_preconditions
 from paude.backends.podman.port_forward import PodmanPortForwardManager
 from paude.backends.podman.proxy import PodmanProxyManager
 from paude.backends.shared import (
@@ -32,6 +34,7 @@ from paude.backends.shared import (
     PAUDE_LABEL_CREATED,
     PAUDE_LABEL_DOMAINS,
     PAUDE_LABEL_GPU,
+    PAUDE_LABEL_LIVE,
     PAUDE_LABEL_OTEL_ENDPOINT,
     PAUDE_LABEL_OTEL_PORTS,
     PAUDE_LABEL_PROVIDER,
@@ -56,6 +59,7 @@ from paude.container.engine import ContainerEngine
 from paude.container.network import NetworkManager
 from paude.container.runner import ContainerRunner
 from paude.container.volume import VolumeManager
+from paude.platform import is_linux
 
 
 class PodmanBackend:
@@ -240,6 +244,9 @@ class PodmanBackend:
         """
         session_name = config.name or _generate_session_name(config.workspace)
 
+        if config.live:
+            live_preconditions(engine_binary=self._engine.binary, linux=is_linux())
+
         cname = container_name(session_name)
         vname = volume_name(session_name)
 
@@ -265,6 +272,8 @@ class PodmanBackend:
             labels[PAUDE_LABEL_GPU] = config.gpu
         if config.yolo:
             labels[PAUDE_LABEL_YOLO] = "1"
+        if config.live:
+            labels[PAUDE_LABEL_LIVE] = "1"
         labels[PAUDE_LABEL_DOMAINS] = ",".join(config.allowed_domains)
         if config.proxy_image:
             labels[PAUDE_LABEL_PROXY_IMAGE] = config.proxy_image
@@ -320,6 +329,19 @@ class PodmanBackend:
         mounts = list(config.mounts)
         mounts.extend(["-v", f"{vname}:/pvc"])
 
+        live_userns: str | None = None
+        live_user: str | None = None
+        if config.live:
+            spec = build_live_args(
+                config.workspace,
+                config.live_mask,
+                uid=os.getuid(),
+                gid=os.getgid(),
+            )
+            mounts.extend(spec.mounts)
+            live_userns = spec.userns
+            live_user = spec.user
+
         proxy_name_for_env = (
             (proxy_ip or proxy_container_name(session_name))
             if config.proxy_image
@@ -348,6 +370,8 @@ class PodmanBackend:
                 network=network,
                 network_ip=agent_ip,
                 gpu=config.gpu,
+                userns=live_userns,
+                user=live_user,
                 dns=dns,
                 ports=None,  # Port-forward proxy handles port access
             )
@@ -371,6 +395,7 @@ class PodmanBackend:
             container_id=cname,
             volume_name=vname,
             agent=config.agent,
+            live=config.live,
         )
 
     def _fix_volume_permissions(self, container_name: str) -> None:

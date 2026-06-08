@@ -14,3 +14,7 @@ class SessionNotFoundError(_BaseNotFound):
     """Session not found."""
 
     pass
+
+
+class LiveModeUnsupportedError(Exception):
+    """Live-mount mode requested on an unsupported backend or platform."""

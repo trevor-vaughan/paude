@@ -1572,6 +1572,51 @@ class TestBuildSessionFromContainer:
 
         assert session.status == "degraded"
 
+    def test_session_live_from_label_true(self) -> None:
+        """Session.live is True when PAUDE_LABEL_LIVE=="1" in container labels."""
+        from paude.backends.shared import PAUDE_LABEL_LIVE
+
+        mock_runner = MagicMock()
+        encoded_workspace = encode_path(Path("/home/user/project"))
+        container = {
+            "Id": "abc123",
+            "Labels": {
+                "app": "paude",
+                PAUDE_LABEL_SESSION: "my-session",
+                PAUDE_LABEL_WORKSPACE: encoded_workspace,
+                PAUDE_LABEL_CREATED: "2026-01-01T00:00:00+00:00",
+                PAUDE_LABEL_AGENT: "claude",
+                PAUDE_LABEL_LIVE: "1",
+            },
+            "State": "running",
+        }
+        mock_runner.container_exists.return_value = False
+
+        session = build_session_from_container("my-session", container, mock_runner)
+
+        assert session.live is True
+
+    def test_session_live_from_label_false_when_absent(self) -> None:
+        """Session.live is False when PAUDE_LABEL_LIVE is absent from container labels."""
+        mock_runner = MagicMock()
+        encoded_workspace = encode_path(Path("/home/user/project"))
+        container = {
+            "Id": "abc123",
+            "Labels": {
+                "app": "paude",
+                PAUDE_LABEL_SESSION: "my-session",
+                PAUDE_LABEL_WORKSPACE: encoded_workspace,
+                PAUDE_LABEL_CREATED: "2026-01-01T00:00:00+00:00",
+                PAUDE_LABEL_AGENT: "claude",
+            },
+            "State": "running",
+        }
+        mock_runner.container_exists.return_value = False
+
+        session = build_session_from_container("my-session", container, mock_runner)
+
+        assert session.live is False
+
 
 class TestPodmanBackendSyncHostConfig:
     """Tests for PodmanBackend._sync_host_config."""

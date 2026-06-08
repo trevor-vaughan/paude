@@ -257,6 +257,14 @@ def _remote_add(
             typer.echo("Create one first: paude create", err=True)
         raise typer.Exit(1)
 
+    if session.live:
+        typer.echo(
+            "Error: this session uses --live mode and syncs via the bind-mount; "
+            "git remotes are not used for live sessions.",
+            err=True,
+        )
+        raise typer.Exit(1)
+
     rname = resource_name(session.name)
     branch = get_current_branch() or "main"
 

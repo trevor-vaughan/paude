@@ -627,6 +627,7 @@ class TestRemoteCommand:
         mock_session = MagicMock()
         mock_session.name = "test-session"
         mock_session.backend_type = "podman"
+        mock_session.live = False
 
         mock_backend = MagicMock()
         mock_backend.get_session.return_value = mock_session
@@ -674,6 +675,7 @@ class TestRemoteCommand:
         mock_session = MagicMock()
         mock_session.name = "test-session"
         mock_session.backend_type = "podman"
+        mock_session.live = False
 
         mock_backend = MagicMock()
         mock_backend.get_session.return_value = mock_session
@@ -718,6 +720,7 @@ class TestRemoteCommand:
         mock_session = MagicMock()
         mock_session.name = "test-session"
         mock_session.backend_type = "podman"
+        mock_session.live = False
 
         mock_backend = MagicMock()
         mock_backend.get_session.return_value = mock_session
@@ -2172,3 +2175,104 @@ class TestRunPostCreateCommand:
 
         captured = capsys.readouterr()
         assert "postCreateCommand failed (exit 1)" in captured.err
+
+
+# ---------------------------------------------------------------------------
+# --live / --live-mask CLI options
+# ---------------------------------------------------------------------------
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_live_threads_to_sessionconfig(mock_create: MagicMock) -> None:
+    """--live and --live-mask are threaded through to create_podman_session."""
+    result = runner.invoke(
+        app, ["create", "somename", "--live", "--live-mask", "node_modules"]
+    )
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["live"] is True
+    assert kwargs["live_mask"] == ["node_modules"]
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_default_is_not_live(mock_create: MagicMock) -> None:
+    """Without --live the create call receives live=False and live_mask=[]."""
+    result = runner.invoke(app, ["create", "somename"])
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["live"] is False
+    assert kwargs["live_mask"] == []
+
+
+def test_create_live_with_openshift_errors() -> None:
+    """--live with --backend openshift exits non-zero with an informative error."""
+    result = runner.invoke(app, ["create", "--backend", "openshift", "--live"])
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code != 0
+    assert "live" in output.lower() or "openshift" in output.lower()
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_live_skips_git_setup(mock_create: MagicMock) -> None:
+    """--live --git passes git=False to create_podman_session and prints a notice."""
+    result = runner.invoke(app, ["create", "somename", "--live", "--git"])
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code == 0, output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["git"] is False
+    assert "--git is ignored in --live mode" in output or "bind-mount" in output
+
+
+@patch("paude.cli.remote.find_session_backend")
+@patch("paude.git_remote.is_git_repository")
+@patch("paude.git_remote.is_ext_protocol_allowed")
+def test_remote_add_refused_on_live_session(
+    mock_ext: MagicMock,
+    mock_is_git: MagicMock,
+    mock_find: MagicMock,
+) -> None:
+    """remote add exits 1 with an error message when the session is a live session."""
+    mock_is_git.return_value = True
+    mock_ext.return_value = True
+
+    live_session = Session(
+        name="live-session",
+        status="running",
+        workspace=Path("/some/path"),
+        created_at="2026-01-01T00:00:00Z",
+        backend_type="podman",
+        live=True,
+    )
+    mock_backend = MagicMock()
+    mock_backend.get_session.return_value = live_session
+    mock_find.return_value = (live_session, mock_backend)
+
+    result = runner.invoke(app, ["remote", "add", "live-session"])
+
+    assert result.exit_code == 1
+    output = result.stdout + (result.stderr or "")
+    assert "live" in output.lower()
+    assert "bind-mount" in output.lower() or "git remote" in output.lower()
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_live_mask_rejects_slash(mock_create: MagicMock) -> None:
+    """--live-mask with a '/' in the entry exits 1 before calling the backend."""
+    result = runner.invoke(app, ["create", "x", "--live", "--live-mask", "foo/bar"])
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code == 1, output
+    assert "invalid --live-mask" in output.lower() or "invalid" in output.lower()
+    mock_create.assert_not_called()
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_live_mask_allows_dotted_name(mock_create: MagicMock) -> None:
+    """--live-mask with a leading-dot name like '.venv' is valid and reaches the backend."""
+    result = runner.invoke(app, ["create", "x", "--live", "--live-mask", ".venv"])
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert ".venv" in kwargs["live_mask"]

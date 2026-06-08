@@ -44,6 +44,8 @@ def create_podman_session(
     gpu: str | None = None,
     otel_ports: list[int] | None = None,
     otel_endpoint: str | None = None,
+    live: bool = False,
+    live_mask: list[str] | None = None,
 ) -> None:
     """Local container session creation logic (Podman or Docker)."""
     from paude.container import ImageManager
@@ -113,6 +115,8 @@ def create_podman_session(
         ports=agent_instance.config.exposed_ports,
         otel_ports=otel_ports or [],
         otel_endpoint=otel_endpoint,
+        live=live,
+        live_mask=live_mask or [],
     )
 
     try:

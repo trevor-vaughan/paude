@@ -181,6 +181,27 @@ def session_create(
             help="SSH private key path for remote host.",
         ),
     ] = None,
+    live: Annotated[
+        bool,
+        typer.Option(
+            "--live",
+            help=(
+                "Bind-mount the host working directory into the container "
+                "(real-time edits, host-owned files). Opt-in; podman + Linux "
+                "only. The network-filtering proxy stays active. See docs/SECURITY.md."
+            ),
+        ),
+    ] = False,
+    live_mask: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--live-mask",
+            help=(
+                "Directory under the workspace to mask with a per-session volume "
+                "in --live mode (repeatable). Default: node_modules, .venv, target."
+            ),
+        ),
+    ] = None,
 ) -> None:
     """Create a new persistent session (does not start it)."""
     from paude.config import detect_config, parse_config
@@ -285,6 +306,13 @@ def session_create(
         )
         raise typer.Exit(1)
 
+    if live and r_backend == BackendType.openshift:
+        typer.echo(
+            "Error: --live is not supported with --backend openshift.",
+            err=True,
+        )
+        raise typer.Exit(1)
+
     if ssh_key and not host:
         typer.echo(
             "Error: --ssh-key requires --host.",
@@ -330,6 +358,30 @@ def session_create(
 
         otel_ports = otel_proxy_ports(r_otel_endpoint)
 
+    from paude.backends.podman.live import DEFAULT_LIVE_MASK
+
+    effective_live_mask = (
+        (live_mask if live_mask else list(DEFAULT_LIVE_MASK)) if live else []
+    )
+
+    for _m in effective_live_mask:
+        if not _m or "/" in _m or _m in (".", ".."):
+            typer.echo(
+                f"Error: invalid --live-mask entry '{_m}'. "
+                "Each value must be a directory name directly under the workspace "
+                "(no '/', not '.' or '..').",
+                err=True,
+            )
+            raise typer.Exit(1)
+
+    if live and r_git:
+        typer.echo(
+            "Note: --git is ignored in --live mode; the workspace syncs via the "
+            "bind-mount, not a git remote.",
+            err=True,
+        )
+        r_git = False
+
     if r_backend in (BackendType.podman, BackendType.docker):
         from paude.cli.create_podman import create_podman_session
 
@@ -355,6 +407,8 @@ def session_create(
             gpu=r_gpu,
             otel_ports=otel_ports,
             otel_endpoint=r_otel_endpoint,
+            live=live,
+            live_mask=effective_live_mask,
         )
     else:
         from paude.cli.create_openshift import create_openshift_session
