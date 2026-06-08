@@ -53,6 +53,7 @@ packages = ["src/paude"]
 "containers/paude/entrypoint-lib-openclaw.sh" = "paude/container/data/entrypoint-lib-openclaw.sh"
 "containers/paude/entrypoint-lib-nested.sh" = "paude/container/data/entrypoint-lib-nested.sh"
 "containers/paude/entrypoint-lib-userconfig.sh" = "paude/container/data/entrypoint-lib-userconfig.sh"
+"containers/paude/entrypoint-lib-plugins.sh" = "paude/container/data/entrypoint-lib-plugins.sh"
 "containers/paude/tmux.conf" = "paude/container/data/tmux.conf"
 "containers/paude/patch-proxy-fetch.sh" = "paude/container/data/patch-proxy-fetch.sh"
 "containers/paude/patch-gemini-otel-proxy.sh" = "paude/container/data/patch-gemini-otel-proxy.sh"

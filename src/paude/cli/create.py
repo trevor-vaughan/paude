@@ -256,6 +256,17 @@ def session_create(
             ),
         ),
     ] = False,
+    plugins: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--plugin",
+            help=(
+                "Install a claude marketplace plugin by name (repeatable). "
+                "Names are validated. With --sync-config, host "
+                "~/.claude/plugins are also copied in and take precedence."
+            ),
+        ),
+    ] = None,
 ) -> None:
     """Create a new persistent session (does not start it)."""
     from paude.config import detect_config, parse_config
@@ -496,6 +507,7 @@ def session_create(
             read_only=read_only,
             cache=cache,
             sync_config=sync_config,
+            plugins=plugins or [],
         )
     else:
         from paude.cli.create_openshift import create_openshift_session

@@ -32,6 +32,10 @@ fi
 if [[ -f /usr/local/bin/entrypoint-lib-userconfig.sh ]]; then
     source /usr/local/bin/entrypoint-lib-userconfig.sh
 fi
+# Optional: claude plugin pipeline (may not exist in older container images)
+if [[ -f /usr/local/bin/entrypoint-lib-plugins.sh ]]; then
+    source /usr/local/bin/entrypoint-lib-plugins.sh
+fi
 
 # OpenShift CRI-O injects home=/ for arbitrary UIDs. Fix /etc/passwd directly
 # (made group-writable in Dockerfile) so all programs — including statically
@@ -155,6 +159,14 @@ fi
 # Install agent if needed (skip if PAUDE_SKIP_AGENT_INSTALL or legacy PAUDE_SKIP_CLAUDE_INSTALL is set)
 if [[ -z "${PAUDE_SKIP_AGENT_INSTALL:-}" ]] && [[ -z "${PAUDE_SKIP_CLAUDE_INSTALL:-}" ]]; then
     install_agent
+fi
+
+# Set up claude plugins: install marketplace plugins (PAUDE_PLUGINS), reconcile
+# host plugins copied in via --sync-config, and sync enabledPlugins. Runs after
+# install_agent so the claude CLI exists, and after restore_user_config so host
+# plugins are already on disk. No-op unless plugins are requested or present.
+if declare -F setup_plugins >/dev/null; then
+    setup_plugins
 fi
 
 # Set up terminal environment for tmux

@@ -21,7 +21,17 @@ USER_CONFIG_PATH = f"{CONFIG_PATH}/user-config"
 CLAUDE_CONFIG_DIR = ".claude"
 
 # Directories under ~/.claude copied verbatim (with symlink dereferencing).
-_USER_CONFIG_DIRS = ("skills", "agents", "commands", "output-styles", "rules")
+# "plugins" carries the user's installed claude plugins (cache trees plus
+# installed_plugins.json / known_marketplaces.json); the entrypoint plugin lib
+# restores it as the highest-precedence plugin tier.
+_USER_CONFIG_DIRS = (
+    "skills",
+    "agents",
+    "commands",
+    "output-styles",
+    "rules",
+    "plugins",
+)
 
 # Files copied individually. statusline-command.sh and CLAUDE.md live inside
 # ~/.claude/; the config file (.claude.json) lives next to it in $HOME.

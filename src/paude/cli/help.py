@@ -105,7 +105,11 @@ _SECTIONS: tuple[HelpSection, ...] = (
             ("paude create -a '-p \"prompt\"'", "Create session with initial prompt"),
             (
                 "paude create --sync-config",
-                "Mirror your host ~/.claude customizations into the session",
+                "Mirror host ~/.claude customizations (incl. plugins) into the session",
+            ),
+            (
+                "paude create --plugin owner/repo",
+                "Install a claude marketplace plugin (repeatable)",
             ),
             ("paude create --dry-run", "Verify configuration without creating"),
             ("paude create --backend=docker", "Create session using Docker engine"),

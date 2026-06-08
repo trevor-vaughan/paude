@@ -43,6 +43,7 @@ def _make_claude_home(home: Path) -> None:
         (claude / d).mkdir()
     (claude / "statusline-command.sh").write_text("#!/bin/sh\necho hi\n")
     (claude / "CLAUDE.md").write_text("# personal\n")
+    (claude / "plugins").mkdir()
     (home / ".claude.json").write_text("{}")
 
 
@@ -57,7 +58,14 @@ class TestSyncUserConfigEnabled:
         syncer._sync_user_config(tmp_path, "claude")
 
         copied_dirs = {Path(local).name for local, _ in syncer.dirs}
-        assert copied_dirs == {"skills", "agents", "commands", "output-styles", "rules"}
+        assert copied_dirs == {
+            "skills",
+            "agents",
+            "commands",
+            "output-styles",
+            "rules",
+            "plugins",
+        }
         for _, container_path in syncer.dirs:
             assert container_path == USER_CONFIG_PATH
 
@@ -195,6 +203,7 @@ class TestSyncUserConfigDisabled:
             "commands",
             "output-styles",
             "rules",
+            "plugins",
         }
         copied_files = {Path(c).name for _, c in syncer.files}
         assert "gitconfig" in copied_files

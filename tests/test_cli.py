@@ -2326,6 +2326,33 @@ def test_create_nested_with_openshift_errors() -> None:
 
 
 # ---------------------------------------------------------------------------
+# --plugin CLI option
+# ---------------------------------------------------------------------------
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_plugin_repeatable_threads_to_backend(mock_create: MagicMock) -> None:
+    """--plugin is repeatable and threads the list to create_podman_session."""
+    result = runner.invoke(
+        app, ["create", "somename", "--plugin", "a", "--plugin", "b"]
+    )
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["plugins"] == ["a", "b"]
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_default_has_no_plugins(mock_create: MagicMock) -> None:
+    """Without --plugin the create call receives an empty plugin list."""
+    result = runner.invoke(app, ["create", "somename"])
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["plugins"] == []
+
+
+# ---------------------------------------------------------------------------
 # --git-init / live checkpoint CLI options
 # ---------------------------------------------------------------------------
 

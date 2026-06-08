@@ -23,7 +23,7 @@ restore_user_config() {
     # Extension directories: replace any same-named dir so removed/renamed
     # host files do not linger across reconnects, then copy the snapshot in.
     local d
-    for d in skills agents commands output-styles rules; do
+    for d in skills agents commands output-styles rules plugins; do
         if [[ -d "$staging/$d" ]]; then
             rm -rf "${claude_dir:?}/$d" 2>/dev/null || true
             cp -R "$staging/$d" "$claude_dir/$d" 2>/dev/null || true

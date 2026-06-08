@@ -182,7 +182,7 @@ paude create --sync-config my-project
 
 What is copied from the host into the session's `~/.claude`:
 
-- The directories `skills/`, `agents/`, `commands/`, `output-styles/`, and `rules/`.
+- The directories `skills/`, `agents/`, `commands/`, `output-styles/`, `rules/`, and `plugins/`.
 - Your personal `CLAUDE.md`, `statusline-command.sh`, and `~/.claude.json`.
 
 Key properties:
@@ -193,6 +193,28 @@ Key properties:
 - **Statusline is wired up** — if `statusline-command.sh` is present, it is made executable and registered in the session's `settings.json`.
 - **Claude agents only** — applies to agents that store config under `~/.claude`; it is a no-op for other agents.
 - **Re-applied on every connect** — update your host config and reconnect to refresh the snapshot.
+
+### Claude plugins (opt-in, Claude agents only)
+
+Two independent tiers bring claude plugins into a session. Both are off by default — a plain `paude create` installs no plugins and copies none.
+
+```bash
+# Install named marketplace plugins inside the session (repeatable)
+paude create --plugin owner/repo --plugin another-plugin my-project
+
+# Bring your host ~/.claude/plugins along (rides on --sync-config)
+paude create --sync-config my-project
+
+# Combine: host plugins take precedence over marketplace installs
+paude create --sync-config --plugin owner/repo my-project
+```
+
+How the tiers resolve (lowest precedence first):
+
+- **Marketplace plugins** named with `--plugin <name>` are installed in-container with `claude plugin install`. Each name is **validated** (`^[A-Za-z0-9/_-]+$`); an invalid name is skipped with a warning and never reaches the CLI. Already-installed plugins are skipped, and a failed install warns without aborting the session.
+- **Host plugins** copied via `--sync-config` are reconciled last and **take precedence**. Their embedded host filesystem paths are rewritten to the container's plugin directory.
+
+After both tiers settle, `enabledPlugins` in the session's `settings.json` is synced from the installed plugin set.
 
 ### OpenTelemetry Export
 

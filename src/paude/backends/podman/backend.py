@@ -375,6 +375,8 @@ class PodmanBackend:
         env["PAUDE_WORKSPACE"] = CONTAINER_WORKSPACE
         if config.nested:
             env["PAUDE_NESTED"] = "1"
+        if config.plugins:
+            env["PAUDE_PLUGINS"] = ",".join(config.plugins)
 
         # Create container (stopped) — no real credentials are passed.
         # Agent gets stub ADC injected at start time.
