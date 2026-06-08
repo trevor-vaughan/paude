@@ -29,3 +29,9 @@ venv/
 
 # Claude Code internal directories
 .claude/worktrees/
+
+# superpowers planning artifacts (never committed)
+docs/superpowers/
+
+# Test artifacts
+.test-output/

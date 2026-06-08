@@ -11,6 +11,7 @@ from paude.config.models import FeatureSpec, PaudeConfig
 from paude.container.build_context import (
     BuildContext,
     _add_stage_alias,
+    _build_user_image_locally,
     _write_dockerignore,
     copy_entrypoints,
     copy_features_cache,
@@ -19,6 +20,28 @@ from paude.container.build_context import (
     prepare_build_context,
     resolve_entrypoint,
 )
+
+
+class TestBuildUserImageLocally:
+    """The locally-built user-base image must be tagged and returned with a
+    localhost/ prefix. This path only ever shells out to podman (run_podman),
+    where a later bare ``FROM paude-user-base:<hash>`` can miss local storage
+    and trigger short-name registry resolution.
+    """
+
+    @patch("paude.container.build_context.run_podman")
+    def test_tags_and_returns_localhost_qualified(
+        self, mock_run: MagicMock, tmp_path: Path
+    ) -> None:
+        dockerfile = tmp_path / "Dockerfile"
+        dockerfile.write_text("FROM quay.io/centos/centos:stream10\n")
+        config = PaudeConfig(dockerfile=dockerfile)
+
+        result = _build_user_image_locally(config, "deadbeef", None)
+
+        assert result == "localhost/paude-user-base:deadbeef"
+        build_cmd = mock_run.call_args[0]
+        assert "localhost/paude-user-base:deadbeef" in build_cmd
 
 
 class TestResolveEntrypoint:

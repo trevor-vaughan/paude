@@ -26,7 +26,7 @@ PLATFORMS = linux/amd64,linux/arm64
 help:
 	@echo "Paude build targets:"
 	@echo "  make build          - Build images locally for current arch"
-	@echo "  make run            - Run paude in dev mode (builds locally)"
+	@echo "  make run            - Run paude in dev mode (builds locally); pass CLI args via ARGS=\"...\""
 	@echo "  make test           - Run all tests (unit + integration)"
 	@echo "  make publish        - Build multi-arch images and push to registry"
 	@echo "  make release VERSION=x.y.z - Full release: tag git, update version, build, push"
@@ -61,9 +61,10 @@ build:
 	podman build --platform linux/$(NATIVE_ARCH) -t $(IMAGE_NAME):latest ./containers/paude
 	podman build --platform linux/$(NATIVE_ARCH) -t $(PROXY_IMAGE_NAME):latest ./containers/proxy
 
-# Run paude in dev mode (builds images locally)
+# Run paude in dev mode (builds images locally).
+# Pass CLI arguments via ARGS, e.g. make run ARGS="create demo --live"
 run:
-	PAUDE_DEV=1 paude
+	PAUDE_DEV=1 uv run paude $(ARGS)
 
 # Run unit tests (default, fast - integration tests excluded via pyproject.toml)
 test:
@@ -192,8 +193,8 @@ pypi-publish:
 
 # Remove local images
 clean:
-	-podman rmi $(IMAGE_NAME):latest 2>/dev/null
-	-podman rmi $(PROXY_IMAGE_NAME):latest 2>/dev/null
+	-podman rmi localhost/$(IMAGE_NAME):latest 2>/dev/null
+	-podman rmi localhost/$(PROXY_IMAGE_NAME):latest 2>/dev/null
 	-podman manifest rm $(FULL_IMAGE) 2>/dev/null
 	-podman manifest rm $(FULL_PROXY_IMAGE) 2>/dev/null
 	-podman manifest rm $(LATEST_IMAGE) 2>/dev/null

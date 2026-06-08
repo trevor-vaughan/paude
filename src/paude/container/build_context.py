@@ -222,7 +222,11 @@ def _build_user_image_locally(
     """Build user's Dockerfile locally and return the intermediate image tag."""
     import sys
 
-    user_image = f"paude-user-base:{config_hash}"
+    # Qualified with localhost/ because the generated Dockerfile references
+    # this image via FROM. This path always builds through podman (run_podman),
+    # where a bare short name in FROM can miss local storage and fall through
+    # to short-name registry resolution (interactive prompt or 404).
+    user_image = f"localhost/paude-user-base:{config_hash}"
     dockerfile = config.dockerfile
     if dockerfile is None:
         raise ValueError("config.dockerfile must be set for local image builds")
@@ -260,11 +264,14 @@ def _resolve_default_base(
 
     dev_mode = os.environ.get("PAUDE_DEV", "0") == "1"
     if dev_mode and script_dir:
+        # localhost/-qualified: this image is referenced via FROM and built
+        # through podman (run_podman), where a bare short name can fall through
+        # to short-name registry resolution. See _build_user_image_locally.
         if platform:
             arch = platform.split("/")[-1]
-            base_image = f"paude-base-centos10:latest-{arch}"
+            base_image = f"localhost/paude-base-centos10:latest-{arch}"
         else:
-            base_image = "paude-base-centos10:latest"
+            base_image = "localhost/paude-base-centos10:latest"
         if not image_exists(base_image):
             print(f"Building {base_image} image...", file=sys.stderr)
             dockerfile = script_dir / "containers" / "paude" / "Dockerfile"

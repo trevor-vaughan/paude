@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from unittest.mock import patch
 
+from paude.config.models import PaudeConfig
 from paude.container.engine import ContainerEngine
 from paude.container.image import ImageManager, _detect_native_platform
 
@@ -45,6 +46,88 @@ class TestImageManagerPlatform:
     def test_default_platform_auto_detects(self, mock_detect: object) -> None:
         mgr = ImageManager()
         assert mgr.platform == "linux/arm64"
+
+
+class TestResolveCustomBaseLocalhostQualification:
+    """The locally-built user-base image is consumed by the combined build's
+    ``FROM``. On podman a bare short name there can miss local storage and
+    fall through to short-name registry resolution (prompt/404), so it must
+    be referenced as ``localhost/...``. Docker treats ``localhost/`` as a
+    registry host, so it must stay bare there.
+    """
+
+    def _config_with_dockerfile(self, tmp_path: object) -> PaudeConfig:
+        from pathlib import Path
+
+        dockerfile = Path(str(tmp_path)) / "Dockerfile"
+        dockerfile.write_text("FROM quay.io/centos/centos:stream10\n")
+        return PaudeConfig(dockerfile=dockerfile)
+
+    def test_podman_qualifies_user_base_with_localhost(self, tmp_path: object) -> None:
+        engine = ContainerEngine("podman")
+        manager = ImageManager(script_dir=tmp_path, engine=engine)  # type: ignore[arg-type]
+        config = self._config_with_dockerfile(tmp_path)
+        with patch.object(manager, "build_image") as mock_build:
+            base, using_default = manager._resolve_custom_base(config, "deadbeef")
+        assert base == "localhost/paude-user-base:deadbeef"
+        assert using_default is False
+        # the intermediate image is built under the same localhost/ tag so the
+        # FROM reference and the stored image name match.
+        _df, tag, _ctx, _args = mock_build.call_args[0]
+        assert tag == "localhost/paude-user-base:deadbeef"
+
+    def test_docker_keeps_user_base_bare(self, tmp_path: object) -> None:
+        engine = ContainerEngine("docker")
+        manager = ImageManager(script_dir=tmp_path, engine=engine)  # type: ignore[arg-type]
+        config = self._config_with_dockerfile(tmp_path)
+        with patch.object(manager, "build_image") as mock_build:
+            base, using_default = manager._resolve_custom_base(config, "deadbeef")
+        assert base == "paude-user-base:deadbeef"
+        _df, tag, _ctx, _args = mock_build.call_args[0]
+        assert tag == "paude-user-base:deadbeef"
+
+
+class TestLocalImageRefQualification:
+    """paude-built local images (base, runtime, workspace, user-base) are
+    referenced via FROM and podman create. On podman they must be
+    localhost/-qualified so those references resolve from local storage
+    instead of falling through to short-name registry resolution.
+    """
+
+    def test_local_image_ref_qualifies_on_podman(self) -> None:
+        mgr = ImageManager(engine=ContainerEngine("podman"))
+        assert mgr._local_image_ref("paude-runtime:abc") == "localhost/paude-runtime:abc"
+
+    def test_local_image_ref_bare_on_docker(self) -> None:
+        mgr = ImageManager(engine=ContainerEngine("docker"))
+        assert mgr._local_image_ref("paude-runtime:abc") == "paude-runtime:abc"
+
+    def test_base_image_dev_qualified_on_podman(self, tmp_path: object) -> None:
+        engine = ContainerEngine("podman")
+        with (
+            patch.object(engine, "image_exists", return_value=True),
+            patch.dict(os.environ, {"PAUDE_DEV": "1"}),
+        ):
+            mgr = ImageManager(
+                script_dir=tmp_path,  # type: ignore[arg-type]
+                engine=engine,
+                platform="linux/amd64",
+            )
+            assert (
+                mgr._ensure_base_image()
+                == "localhost/paude-base-centos10:latest-amd64"
+            )
+
+    def test_runtime_image_qualified_on_podman(self, tmp_path: object) -> None:
+        engine = ContainerEngine("podman")
+        with patch.object(engine, "image_exists", return_value=True):
+            mgr = ImageManager(
+                script_dir=tmp_path,  # type: ignore[arg-type]
+                engine=engine,
+                platform="linux/amd64",
+            )
+            tag = mgr._ensure_runtime_image("localhost/paude-base-centos10:latest-amd64")
+            assert tag.startswith("localhost/paude-runtime:")
 
 
 class TestUpdateRuntimeImage:

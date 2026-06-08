@@ -735,7 +735,16 @@ class TestPodmanProxySetup:
             )
             assert result.returncode == 0, "Internal network should exist"
 
-            # Verify main container has HTTP_PROXY env var set
+            # Verify main container has HTTP_PROXY pointing at the proxy's IP.
+            # The proxy runs on a --disable-dns internal network, so the agent
+            # reaches it by the fixed IP (gateway + 1) the backend assigns, not
+            # by hostname. Derive that IP the same way the backend does rather
+            # than hardcoding it.
+            from paude.container.network import NetworkManager
+
+            gateway = NetworkManager().get_network_gateway(network_name)
+            assert gateway is not None, "Internal network should have a gateway"
+            proxy_ip = NetworkManager.derive_proxy_ip(gateway)
             result = subprocess.run(
                 [
                     "podman",
@@ -747,8 +756,9 @@ class TestPodmanProxySetup:
                 capture_output=True,
                 text=True,
             )
-            assert f"HTTP_PROXY=http://{proxy_name}:3128" in result.stdout, (
-                "Main container should have HTTP_PROXY pointing to proxy"
+            assert f"HTTP_PROXY=http://{proxy_ip}:3128" in result.stdout, (
+                f"Main container should have HTTP_PROXY pointing to proxy IP "
+                f"{proxy_ip}; got env:\n{result.stdout}"
             )
 
         finally:

@@ -58,6 +58,22 @@ class ImageManager:
         self.agent = agent
         self._engine = engine or ContainerEngine()
 
+    def _local_image_ref(self, name: str) -> str:
+        """Qualify a paude-built local image name with ``localhost/`` on podman.
+
+        paude builds its base/runtime/user-base/workspace images into local
+        storage and then references them via ``FROM`` and ``podman create``.
+        On podman a bare short name can miss local storage and fall through to
+        short-name registry resolution — an interactive prompt, or a 404 in
+        CI — even though the image is sitting in ``localhost/``. An explicit
+        ``localhost/`` forces the local-storage lookup. Docker treats
+        ``localhost/`` as a registry host, so names stay bare there.
+
+        Only pass paude's own locally-built short names here; registry
+        references (``quay.io/...``) must be left untouched.
+        """
+        return f"localhost/{name}" if self._engine.is_podman else name
+
     def ensure_default_image(self, force_rebuild: bool = False) -> str:
         """Ensure the default paude image is available.
 
@@ -100,9 +116,9 @@ class ImageManager:
 
         if self.platform:
             arch = self.platform.split("/")[-1]
-            tag = f"paude-runtime:{layer_hash[:12]}-{arch}"
+            tag = self._local_image_ref(f"paude-runtime:{layer_hash[:12]}-{arch}")
         else:
-            tag = f"paude-runtime:{layer_hash[:12]}"
+            tag = self._local_image_ref(f"paude-runtime:{layer_hash[:12]}")
 
         if not force_rebuild and self._engine.image_exists(tag):
             print(f"Using cached runtime image: {tag}", file=sys.stderr)
@@ -145,9 +161,9 @@ class ImageManager:
         if self.dev_mode and self.script_dir:
             if self.platform:
                 arch = self.platform.split("/")[-1]
-                tag = f"paude-base-centos10:latest-{arch}"
+                tag = self._local_image_ref(f"paude-base-centos10:latest-{arch}")
             else:
-                tag = "paude-base-centos10:latest"
+                tag = self._local_image_ref("paude-base-centos10:latest")
             if not self._engine.image_exists(tag):
                 print(f"Building {tag} image...", file=sys.stderr)
                 dockerfile = self.script_dir / "containers" / "paude" / "Dockerfile"
@@ -198,9 +214,11 @@ class ImageManager:
 
         if self.platform:
             arch = self.platform.split("/")[-1]
-            runtime_tag = f"paude-runtime:{layer_hash[:12]}-{arch}"
+            runtime_tag = self._local_image_ref(
+                f"paude-runtime:{layer_hash[:12]}-{arch}"
+            )
         else:
-            runtime_tag = f"paude-runtime:{layer_hash[:12]}"
+            runtime_tag = self._local_image_ref(f"paude-runtime:{layer_hash[:12]}")
 
         if not force_rebuild and self._engine.image_exists(runtime_tag):
             print(f"Using cached runtime image: {runtime_tag}", file=sys.stderr)
@@ -289,9 +307,9 @@ class ImageManager:
 
         if self.platform:
             arch = self.platform.split("/")[-1]
-            tag = f"paude-workspace:{config_hash}-{arch}"
+            tag = self._local_image_ref(f"paude-workspace:{config_hash}-{arch}")
         else:
-            tag = f"paude-workspace:{config_hash}"
+            tag = self._local_image_ref(f"paude-workspace:{config_hash}")
 
         if not force_rebuild and self._engine.image_exists(tag):
             print(f"Using cached workspace image: {tag}", file=sys.stderr)
@@ -327,7 +345,9 @@ class ImageManager:
         if config.dockerfile:
             if not config.dockerfile.exists():
                 raise FileNotFoundError(f"Dockerfile not found: {config.dockerfile}")
-            user_image = f"paude-user-base:{config_hash}"
+            # The combined build below does FROM ${BASE_IMAGE} on this image,
+            # so qualify it for local storage (see _local_image_ref).
+            user_image = self._local_image_ref(f"paude-user-base:{config_hash}")
             build_context = config.build_context or config.dockerfile.parent
             print(f"  → Building from: {config.dockerfile}", file=sys.stderr)
             user_build_args = dict(config.build_args)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -42,6 +43,34 @@ def _init_repo_with_commit(path: Path) -> None:
 # ---------------------------------------------------------------------------
 # is_git_repo
 # ---------------------------------------------------------------------------
+
+
+def test_git_config_isolated_from_ambient_global() -> None:
+    """Regression: the suite must not inherit the developer's global git config.
+
+    These tests shell out to real ``git`` and create commits. A developer
+    with ``commit.gpgsign = true`` (and no signing key in the test
+    environment) would otherwise see every commit-based test fail with a
+    signing error — a failure that depends on who runs the suite, not on
+    the code. The autouse isolation fixture pins ``GIT_CONFIG_GLOBAL`` to
+    an empty per-test file and skips the system config so signing is never
+    inherited.
+    """
+    assert os.environ.get("GIT_CONFIG_GLOBAL"), (
+        "GIT_CONFIG_GLOBAL must be set by the isolation fixture"
+    )
+    assert os.environ.get("GIT_CONFIG_NOSYSTEM") == "1", (
+        "GIT_CONFIG_NOSYSTEM must be set so /etc/gitconfig is ignored"
+    )
+    for key in ("commit.gpgsign", "tag.gpgsign"):
+        out = subprocess.run(
+            ["git", "config", "--get", key],
+            capture_output=True,
+            text=True,
+        )
+        assert out.stdout.strip() != "true", (
+            f"{key} leaked from ambient git config: {out.stdout!r}"
+        )
 
 
 def test_is_git_repo_true_in_initialized_repo(tmp_path: Path) -> None:
