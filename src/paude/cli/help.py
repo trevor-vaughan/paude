@@ -153,7 +153,11 @@ _SECTIONS: tuple[HelpSection, ...] = (
             ),
             (
                 "paude create --live --live-mask dist --live-mask build",
-                "Live-mount, masking extra dirs with per-session volumes",
+                "Live-mount, force-masking exactly these dirs with per-session volumes",
+            ),
+            (
+                "paude create --live --no-live-mask",
+                "Live-mount without masking any directories",
             ),
             (
                 "paude create --mount ~/api --mount ~/web",
@@ -212,10 +216,14 @@ _SECTIONS: tuple[HelpSection, ...] = (
             "--env KEY=VALUE values appear briefly in the local podman create argv;"
             " use paude's proxy-managed credentials for secrets instead.\n"
             "--live bind-mounts the host workspace (podman + Linux only);"
-            " the network proxy remains mandatory in live mode.\n"
+            " the network proxy remains mandatory in live mode;"
+            " node_modules/.venv/target are smart-masked with named volumes"
+            " (persist across stop/start, removed on delete);"
+            " use --live-mask DIR to force-mask specific dirs,"
+            " --no-live-mask to disable masking entirely.\n"
             "--mount bind-mounts one or more arbitrary host dirs at"
             " /pvc/workspace/<basename> (implies --live; podman + Linux only);"
-            " same live-bind posture (host-owned, proxy active) per dir.\n"
+            " same live-bind posture (host-owned, proxy active, masked) per dir.\n"
             "--nested enables rootless podman-in-podman (podman + Linux only);"
             " SELinux labels disabled, OCI masks removed, CAP_SYS_ADMIN added;"
             " inner podman is rootless (not host root); proxy stays mandatory.\n"

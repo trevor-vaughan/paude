@@ -9,6 +9,7 @@ from typing import Annotated
 import typer
 
 from paude.agents import get_agent
+from paude.backends.podman.live import DEFAULT_LIVE_MASK
 from paude.cli.app import BackendType, app
 from paude.cli.helpers import (
     _expand_allowed_domains,
@@ -214,11 +215,23 @@ def session_create(
         typer.Option(
             "--live-mask",
             help=(
-                "Directory under the workspace to mask with a per-session volume "
-                "in --live mode (repeatable). Default: node_modules, .venv, target."
+                "In --live mode, force-mask exactly these directories with a "
+                "per-session named volume, bypassing smart detection (repeatable). "
+                "Without this flag, node_modules/.venv/target are masked only when "
+                "present or implied by a project marker."
             ),
         ),
     ] = None,
+    no_live_mask: Annotated[
+        bool,
+        typer.Option(
+            "--no-live-mask",
+            help=(
+                "Disable all live masking (otherwise "
+                f"{', '.join(DEFAULT_LIVE_MASK)} are shadowed by per-session volumes)."
+            ),
+        ),
+    ] = False,
     read_only: Annotated[
         bool | None,
         typer.Option(
@@ -637,11 +650,21 @@ def session_create(
 
         otel_ports = otel_proxy_ports(r_otel_endpoint)
 
-    from paude.backends.podman.live import DEFAULT_LIVE_MASK
-
-    effective_live_mask = (
-        (live_mask if live_mask else list(DEFAULT_LIVE_MASK)) if r_live else []
-    )
+    if not r_live or no_live_mask:
+        if no_live_mask and live_mask:
+            typer.echo(
+                "Note: --no-live-mask disables masking;"
+                " --live-mask entries are ignored.",
+                err=True,
+            )
+        effective_live_mask: list[str] = []
+        live_mask_force = False
+    elif live_mask:
+        effective_live_mask = list(live_mask)
+        live_mask_force = True
+    else:
+        effective_live_mask = list(DEFAULT_LIVE_MASK)
+        live_mask_force = False
 
     for _m in effective_live_mask:
         if not _m or "/" in _m or _m in (".", ".."):
@@ -733,6 +756,7 @@ def session_create(
             otel_endpoint=r_otel_endpoint,
             live=r_live,
             live_mask=effective_live_mask,
+            live_mask_force=live_mask_force,
             mount_dirs=mount_specs,
             nested=r_nested,
             read_only=r_read_only,

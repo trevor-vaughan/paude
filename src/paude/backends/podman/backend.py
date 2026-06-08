@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import shlex
 import sys
@@ -274,6 +275,8 @@ class PodmanBackend:
             linux=is_linux(),
             read_only=config.read_only,
             mount_dirs=config.mount_dirs,
+            session_name=session_name,
+            live_mask_force=config.live_mask_force,
         )
 
         cname = container_name(session_name)
@@ -388,6 +391,27 @@ class PodmanBackend:
                     )
             mounts.extend(build_cache_mounts())
 
+        # Create per-(session, mount, dir) named volumes for live masking. The
+        # host path is stored in a label so stop/delete can rmdir the empty host
+        # mount-point podman leaves behind.
+        created_mask_volumes: list[str] = []
+        try:
+            for mm in run_cfg.mask_plan:
+                if not self._volume_manager.volume_exists(mm.volume_name):
+                    self._volume_manager.create_volume(
+                        mm.volume_name,
+                        labels={
+                            "app": "paude",
+                            "paude.io/mask": session_name,
+                            "paude.io/mask-host": mm.host_mountpoint,
+                        },
+                    )
+                    created_mask_volumes.append(mm.volume_name)
+        except Exception:
+            for vol in created_mask_volumes:
+                self._volume_manager.remove_volume(vol, force=True)
+            raise
+
         proxy_name_for_env = (
             (proxy_ip or proxy_container_name(session_name))
             if config.proxy_image
@@ -437,6 +461,8 @@ class PodmanBackend:
                 pname = proxy_container_name(session_name)
                 self._runner.remove_container(pname, force=True)
                 self._network_manager.remove_network(network_name(session_name))
+            for vol in created_mask_volumes:
+                self._volume_manager.remove_volume(vol, force=True)
             self._volume_manager.remove_volume(vname, force=True)
             raise
 
@@ -542,6 +568,7 @@ class PodmanBackend:
             if not self._volume_manager.volume_exists(vname):
                 raise SessionNotFoundError(f"Session '{name}' not found")
             print(f"Removing orphaned volume {vname}...", file=sys.stderr)
+            self._cleanup_mask_mounts(name, remove_volumes=True)
             self._volume_manager.remove_volume_verified(vname)
             return
 
@@ -576,6 +603,9 @@ class PodmanBackend:
 
         # Remove proxy credential secrets
         self._proxy.remove_credential_secrets(name)
+
+        # Remove empty mask mount-points and their volumes
+        self._cleanup_mask_mounts(name, remove_volumes=True)
 
         # Remove volume and legacy secret
         print(f"Removing volume {vname}...", file=sys.stderr)
@@ -626,6 +656,7 @@ class PodmanBackend:
 
         self._port_forward.stop(name)
         self._proxy.stop_if_needed(name)
+        self._cleanup_mask_mounts(name, remove_volumes=False)
 
         print(f"Session '{name}' stopped.", file=sys.stderr)
 
@@ -757,6 +788,37 @@ class PodmanBackend:
         """Copy a file or directory from a running session to local."""
         cname = self._require_running_session(name)
         self._engine.run("cp", f"{cname}:{remote_path}", local_path)
+
+    def _cleanup_mask_mounts(self, session_name: str, *, remove_volumes: bool) -> None:
+        """Remove empty host mount-points (and optionally the volumes) for masks.
+
+        Best-effort: a populated host dir is never empty so rmdir leaves it; all
+        failures are swallowed so teardown never breaks on cleanup.
+        """
+        for vol in self._volume_manager.list_volumes(
+            label_filter=f"paude.io/mask={session_name}"
+        ):
+            name = vol.get("Name")
+            if not name:
+                continue
+            labels = self._volume_manager.get_volume_labels(name)
+            host = labels.get("paude.io/mask-host")
+            if host:
+                # rmdir only succeeds on an empty dir, so a populated/real dir is
+                # left intact. ENOTEMPTY (populated) and ENOENT (already gone) are
+                # expected and ignored; anything else (e.g. permissions) is surfaced
+                # but never breaks teardown.
+                try:
+                    os.rmdir(host)
+                except OSError as exc:
+                    if exc.errno not in (errno.ENOTEMPTY, errno.ENOENT):
+                        print(
+                            f"Warning: could not remove mask mount-point"
+                            f" {host!r}: {exc}",
+                            file=sys.stderr,
+                        )
+            if remove_volumes:
+                self._volume_manager.remove_volume(name, force=True)
 
     def stop_container(self, name: str) -> None:
         """Stop a container by name."""

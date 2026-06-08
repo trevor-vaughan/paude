@@ -77,7 +77,7 @@ The network-filtering proxy remains **mandatory** in live mode. Egress control i
 | Privilege escalation | Blocked | Non-root user; standard Podman isolation unchanged |
 | Data exfiltration via network | Blocked | Proxy allowlist is unchanged; live mode does not widen egress |
 
-Masked directories (`node_modules`, `.venv`, `target` by default; configurable with `--live-mask`) are isolated per session using anonymous volumes — the agent sees an empty overlay for those paths and cannot read or modify the host copies.
+Masked directories (`node_modules`, `.venv`, `target` by default) are isolated per session using named volumes (`paude-mask-<session>-*`) — the agent sees an empty overlay for those paths and cannot read or modify the host copies. Volumes persist across stop/start so the agent's dependency installs survive restarts; they are removed when the session is deleted. Masking is smart: a directory is only shadowed when it already exists on the host or a project marker implies it will be needed (`package.json` → `node_modules`, `Cargo.toml` → `target`, `pyproject.toml`/`setup.py`/`setup.cfg`/`requirements.txt`/`Pipfile` → `.venv`). Use `--live-mask DIR` to force-mask specific directories regardless of the marker check, or `--no-live-mask` to disable masking entirely.
 
 ### Multiple directories (`--mount`)
 

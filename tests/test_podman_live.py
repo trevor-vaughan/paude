@@ -57,7 +57,7 @@ class TestCreateSessionLiveModeWiring:
     def test_create_session_live_adds_bind_mask_and_userns(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """live=True adds workspace bind, mask volume, userns, user, and LIVE label."""
+        """live=True adds workspace bind, named-volume mask, userns, user, and LIVE label."""
         mock_runner = MagicMock()
         mock_runner.container_exists.return_value = False
 
@@ -75,6 +75,7 @@ class TestCreateSessionLiveModeWiring:
             image="paude:latest",
             live=True,
             live_mask=["node_modules"],
+            live_mask_force=True,
         )
         session = backend.create_session(config)
 
@@ -88,7 +89,9 @@ class TestCreateSessionLiveModeWiring:
 
         mounts: list[str] = kwargs["mounts"]
         assert "/ws:/pvc/workspace:z" in mounts
-        assert "/pvc/workspace/node_modules" in mounts
+        # Named-volume mask: paude-mask-<session>-workspace-<dir>:<target>:z
+        mask_mount = "paude-mask-live-session-workspace-node_modules:/pvc/workspace/node_modules:z"
+        assert mask_mount in mounts
 
         labels: dict[str, str] = kwargs["labels"]
         assert labels.get(PAUDE_LABEL_LIVE) == "1"

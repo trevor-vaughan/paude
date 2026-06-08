@@ -88,6 +88,7 @@ class SessionConfig:
     gpu: str | None = None
     live: bool = False
     live_mask: list[str] = field(default_factory=list)
+    live_mask_force: bool = False
     mount_dirs: list[str] = field(default_factory=list)
     nested: bool = False
     read_only: bool = False

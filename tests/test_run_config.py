@@ -13,7 +13,7 @@ from paude.backends.podman.exceptions import (
     NestedModeUnsupportedError,
 )
 from paude.backends.podman.nested import build_nested_run_flags
-from paude.backends.podman.run_config import workspace_is_unowned
+from paude.backends.podman.run_config import build_run_config, workspace_is_unowned
 
 WORKSPACE = Path("/ws")
 UID = 1000
@@ -33,6 +33,7 @@ def _build(**overrides):
         "gid": GID,
         "engine_binary": "podman",
         "linux": True,
+        "session_name": "sess",
     }
     defaults.update(overrides)
     return build_run_config(**defaults)
@@ -49,6 +50,7 @@ def test_neither_returns_empty_run_config():
     assert cfg.userns is None
     assert cfg.user is None
     assert cfg.run_flags == []
+    assert cfg.mask_plan == []
 
 
 # ---------------------------------------------------------------------------
@@ -240,3 +242,47 @@ def test_mount_dirs_unowned_uses_overlay(monkeypatch):
     monkeypatch.setenv("PAUDE_FORCE_UNOWNED_MOUNTS", "1")
     cfg = _build(mount_dirs=["/x/a"], engine_binary="podman", linux=True)
     assert "/x/a:/pvc/workspace/a:O" in " ".join(cfg.mounts)
+
+
+# ---------------------------------------------------------------------------
+# mask_plan exposure
+# ---------------------------------------------------------------------------
+
+
+def test_build_run_config_exposes_mask_plan(tmp_path: Path) -> None:
+    (tmp_path / "node_modules").mkdir()
+    cfg = build_run_config(
+        live=True,
+        live_mask=["node_modules"],
+        nested=False,
+        workspace=tmp_path,
+        uid=1000,
+        gid=1000,
+        engine_binary="podman",
+        linux=True,
+        session_name="sess",
+        live_mask_force=False,
+    )
+    assert len(cfg.mask_plan) == 1
+    assert cfg.mask_plan[0].volume_name == "paude-mask-sess-workspace-node_modules"
+
+
+def test_build_run_config_mount_dirs_exposes_mask_plan(tmp_path: Path) -> None:
+    proj = tmp_path / "proj"
+    (proj / "node_modules").mkdir(parents=True)
+    cfg = build_run_config(
+        live=False,
+        live_mask=["node_modules"],
+        nested=False,
+        workspace=tmp_path,
+        uid=1000,
+        gid=1000,
+        engine_binary="podman",
+        linux=True,
+        session_name="sess",
+        live_mask_force=False,
+        mount_dirs=[f"{proj}:proj"],
+    )
+    assert len(cfg.mask_plan) == 1
+    assert cfg.mask_plan[0].volume_name == "paude-mask-sess-proj-node_modules"
+    assert cfg.mask_plan[0].container_target == "/pvc/workspace/proj/node_modules"

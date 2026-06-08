@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,15 +14,101 @@ __all__ = [
     "DEFAULT_LIVE_MASK",
     "LiveModeUnsupportedError",
     "LiveMountSpec",
+    "MaskMount",
+    "MaskSource",
     "MountEntry",
     "build_live_args",
     "build_mount_specs",
     "live_preconditions",
     "mount_suffix",
     "parse_mount_spec",
+    "resolve_mask_plan",
 ]
 
 DEFAULT_LIVE_MASK: tuple[str, ...] = ("node_modules", ".venv", "target")
+
+
+@dataclass(frozen=True)
+class MaskSource:
+    """A host directory bound into the container, and how to name its masks.
+
+    host_path: absolute host directory that is bind-mounted.
+    container_base: the in-container path host_path is bound at.
+    segment: token used in the mask volume name (mount name, or "workspace").
+    """
+
+    host_path: Path
+    container_base: str
+    segment: str
+
+
+@dataclass(frozen=True)
+class MaskMount:
+    """One masked directory: where on the host, where in the container, its volume."""
+
+    host_mountpoint: str
+    container_target: str
+    volume_name: str
+
+
+# Project markers that justify masking a directory even when it does not yet exist.
+_MASK_MARKERS: dict[str, tuple[str, ...]] = {
+    "node_modules": ("package.json",),
+    "target": ("Cargo.toml",),
+    ".venv": (
+        "pyproject.toml",
+        "setup.py",
+        "setup.cfg",
+        "requirements.txt",
+        "Pipfile",
+    ),
+}
+
+
+def _sanitize_segment(value: str) -> str:
+    """Make a string safe for a podman volume-name segment."""
+    cleaned = re.sub(r"[^A-Za-z0-9_.-]", "-", value).lstrip(".-")
+    return cleaned or "x"
+
+
+def _should_mask(host_path: Path, name: str, *, force: bool) -> bool:
+    """Mask when forced, the dir already exists, or a project marker implies it."""
+    if force:
+        return True
+    try:
+        if (host_path / name).is_dir():
+            return True
+        return any((host_path / m).exists() for m in _MASK_MARKERS.get(name, ()))
+    except OSError:
+        return False
+
+
+def resolve_mask_plan(
+    sources: Sequence[MaskSource],
+    candidates: Sequence[str],
+    *,
+    session: str,
+    force: bool,
+) -> list[MaskMount]:
+    """Resolve which candidate dirs to mask for each source, as MaskMount entries."""
+    sess = _sanitize_segment(session)
+    plan: list[MaskMount] = []
+    for src in sources:
+        for name in candidates:
+            if not _should_mask(src.host_path, name, force=force):
+                continue
+            vol = (
+                f"paude-mask-{sess}-{_sanitize_segment(src.segment)}-"
+                f"{_sanitize_segment(name)}"
+            )
+            plan.append(
+                MaskMount(
+                    host_mountpoint=str(src.host_path / name),
+                    container_target=f"{src.container_base.rstrip('/')}/{name}",
+                    volume_name=vol,
+                )
+            )
+    return plan
 
 
 @dataclass(frozen=True)
@@ -32,11 +119,13 @@ class LiveMountSpec:
         mounts: ``-v`` mount arguments (workspace bind first, then mask volumes).
         userns: value for ``--userns`` (keep-id remap to the host UID/GID).
         user: value for ``--user`` (host uid, group 0).
+        mask_plan: resolved mask mounts; empty when no masks were applied.
     """
 
     mounts: list[str] = field(default_factory=list)
     userns: str = ""
     user: str = ""
+    mask_plan: list[MaskMount] = field(default_factory=list)
 
 
 def mount_suffix(*, unowned: bool, read_only: bool) -> str:
@@ -103,6 +192,8 @@ def build_live_args(
     *,
     uid: int,
     gid: int,
+    session: str,
+    force: bool = False,
     workspace_unowned: bool = False,
     read_only: bool = False,
 ) -> LiveMountSpec:
@@ -118,8 +209,10 @@ def build_live_args(
       relabeling with a read-only bind; the host directory is never modified.
     * Otherwise: ``:z`` — SELinux shared-label relabeling with read-write access.
 
-    Each mask path is shadowed by a per-session anonymous volume so
-    container-side dependency installs do not collide with the host's.
+    Each mask path is shadowed by a per-session named volume so container-side
+    dependency installs do not collide with the host's. Volumes are named
+    ``paude-mask-{session}-workspace-{name}`` and mounted with ``:z`` for
+    SELinux relabeling.
 
     ``--userns=keep-id`` remaps the host uid/gid so the agent's writes land on the
     host owned by the invoking user. The process runs as ``{uid}:0`` (group 0), not
@@ -131,12 +224,19 @@ def build_live_args(
     """
     suffix = mount_suffix(unowned=workspace_unowned, read_only=read_only)
     mounts: list[str] = ["-v", f"{workspace}:{CONTAINER_WORKSPACE}:{suffix}"]
-    for name in mask_paths:
-        mounts.extend(["-v", f"{CONTAINER_WORKSPACE}/{name}"])
+    sources = [
+        MaskSource(
+            host_path=workspace, container_base=CONTAINER_WORKSPACE, segment="workspace"
+        )
+    ]
+    plan = resolve_mask_plan(sources, mask_paths, session=session, force=force)
+    for mm in plan:
+        mounts.extend(["-v", f"{mm.volume_name}:{mm.container_target}:z"])
     return LiveMountSpec(
         mounts=mounts,
         userns=f"keep-id:uid={uid},gid={gid}",
         user=f"{uid}:0",
+        mask_plan=plan,
     )
 
 
@@ -161,17 +261,20 @@ def build_mount_specs(
     *,
     uid: int,
     gid: int,
+    session: str,
+    force: bool = False,
     read_only: bool = False,
 ) -> LiveMountSpec:
     """Build binds for multiple host dirs, each at ``CONTAINER_WORKSPACE/<name>``.
 
     Raises ValueError on duplicate container_name. Each dir gets its bind with the
     appropriate suffix (unowned -> :O, else read_only -> :ro,z, else :z) and the
-    mask anonymous volumes under it. Shared userns/user (keep-id, {uid}:0), the
-    same posture as :func:`build_live_args`.
+    mask named volumes under it (``paude-mask-{session}-{name}-{dir}:z``). Shared
+    userns/user (keep-id, {uid}:0), the same posture as :func:`build_live_args`.
     """
     mounts: list[str] = []
     seen: set[str] = set()
+    sources: list[MaskSource] = []
     for entry in entries:
         if entry.container_name in seen:
             raise ValueError(
@@ -183,10 +286,19 @@ def build_mount_specs(
         suffix = mount_suffix(unowned=entry.unowned, read_only=read_only)
         target = f"{CONTAINER_WORKSPACE}/{entry.container_name}"
         mounts.extend(["-v", f"{entry.host_path}:{target}:{suffix}"])
-        for name in mask_paths:
-            mounts.extend(["-v", f"{target}/{name}"])
+        sources.append(
+            MaskSource(
+                host_path=entry.host_path,
+                container_base=target,
+                segment=entry.container_name,
+            )
+        )
+    plan = resolve_mask_plan(sources, mask_paths, session=session, force=force)
+    for mm in plan:
+        mounts.extend(["-v", f"{mm.volume_name}:{mm.container_target}:z"])
     return LiveMountSpec(
         mounts=mounts,
         userns=f"keep-id:uid={uid},gid={gid}",
         user=f"{uid}:0",
+        mask_plan=plan,
     )

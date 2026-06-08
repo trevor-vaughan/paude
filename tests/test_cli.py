@@ -2306,6 +2306,43 @@ def test_create_live_mask_allows_dotted_name(mock_create: MagicMock) -> None:
     assert ".venv" in kwargs["live_mask"]
 
 
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_no_live_mask_disables_masking(mock_create: MagicMock) -> None:
+    """--live --no-live-mask passes live_mask=[] and live_mask_force=False."""
+    result = runner.invoke(app, ["create", "x", "--live", "--no-live-mask"])
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["live_mask"] == []
+    assert kwargs["live_mask_force"] is False
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_no_live_mask_takes_precedence_over_live_mask(mock_create: MagicMock) -> None:
+    """--no-live-mask wins when both --live-mask and --no-live-mask are given."""
+    result = runner.invoke(
+        app, ["create", "x", "--live", "--live-mask", "node_modules", "--no-live-mask"]
+    )
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["live_mask"] == []
+    assert kwargs["live_mask_force"] is False
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_explicit_live_mask_sets_force(mock_create: MagicMock) -> None:
+    """--live --live-mask node_modules passes that exact list and live_mask_force=True."""
+    result = runner.invoke(
+        app, ["create", "x", "--live", "--live-mask", "node_modules"]
+    )
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["live_mask"] == ["node_modules"]
+    assert kwargs["live_mask_force"] is True
+
+
 # ---------------------------------------------------------------------------
 # --mount (multi-directory) CLI option
 # ---------------------------------------------------------------------------

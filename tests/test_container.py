@@ -1635,3 +1635,144 @@ class TestProxyRunnerAllowedClients:
         env_indices = [i for i, a in enumerate(call_args) if a == "-e"]
         env_vals = [call_args[i + 1] for i in env_indices]
         assert "PAUDE_PROXY_ALLOWED_CLIENTS=10.89.0.3" in env_vals
+
+
+class TestCreateSessionLabeledMaskVolumes:
+    """create_session creates labeled named volumes for each mask mount."""
+
+    def test_create_session_creates_labeled_mask_volumes(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        """create_session calls create_volume for each mask volume with labels."""
+        from paude.backends.base import SessionConfig
+        from paude.backends.podman import PodmanBackend
+
+        # A real node_modules dir triggers smart mask detection.
+        (tmp_path / "node_modules").mkdir()
+
+        backend = PodmanBackend()
+        backend._volume_manager = MagicMock()
+        backend._volume_manager.volume_exists.return_value = False
+        backend._runner = MagicMock()
+        backend._runner.container_exists.return_value = False
+        # Stop execution right at container creation so we can inspect volume calls.
+        backend._runner.create_container.side_effect = RuntimeError("stop here")
+
+        monkeypatch.setattr(
+            "paude.backends.podman.backend.is_linux", lambda: True
+        )
+
+        from paude.backends.podman.live import DEFAULT_LIVE_MASK
+
+        cfg = SessionConfig(
+            name="masktest",
+            workspace=tmp_path,
+            image="img",
+            live=True,
+            live_mask=list(DEFAULT_LIVE_MASK),
+        )
+        try:
+            backend.create_session(cfg)
+        except Exception:  # noqa: S110
+            pass  # intentional: stop here, inspect volume calls below
+
+        created = [
+            c.args[0]
+            for c in backend._volume_manager.create_volume.call_args_list
+        ]
+        assert "paude-mask-masktest-workspace-node_modules" in created
+
+        mask_call = next(
+            c
+            for c in backend._volume_manager.create_volume.call_args_list
+            if c.args[0] == "paude-mask-masktest-workspace-node_modules"
+        )
+        labels = mask_call.kwargs["labels"]
+        assert labels["app"] == "paude"
+        assert labels["paude.io/mask"] == "masktest"
+        assert labels["paude.io/mask-host"] == str(tmp_path / "node_modules")
+
+    def test_create_session_unwinds_mask_volumes_on_container_failure(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        """Mask volumes are removed when container creation fails after they are created."""
+        from paude.backends.base import SessionConfig
+        from paude.backends.podman import PodmanBackend
+        from paude.backends.podman.live import DEFAULT_LIVE_MASK
+
+        # A real node_modules dir triggers smart mask detection.
+        (tmp_path / "node_modules").mkdir()
+
+        backend = PodmanBackend()
+        backend._volume_manager = MagicMock()
+        backend._volume_manager.volume_exists.return_value = False
+        backend._runner = MagicMock()
+        backend._runner.container_exists.return_value = False
+        # Volume creation succeeds; container creation fails.
+        backend._runner.create_container.side_effect = RuntimeError("boom")
+
+        monkeypatch.setattr(
+            "paude.backends.podman.backend.is_linux", lambda: True
+        )
+
+        cfg = SessionConfig(
+            name="masktest",
+            workspace=tmp_path,
+            image="img",
+            live=True,
+            live_mask=list(DEFAULT_LIVE_MASK),
+        )
+        with pytest.raises(RuntimeError, match="boom"):
+            backend.create_session(cfg)
+
+        removed = [c.args[0] for c in backend._volume_manager.remove_volume.call_args_list]
+        assert "paude-mask-masktest-workspace-node_modules" in removed
+
+
+def test_cleanup_mask_mounts_rmdir_empty_only(tmp_path) -> None:
+    from paude.backends.podman import PodmanBackend
+
+    backend = PodmanBackend()
+    empty = tmp_path / "node_modules"
+    empty.mkdir()
+    populated = tmp_path / "target"
+    populated.mkdir()
+    (populated / "keep").write_text("x")
+
+    backend._volume_manager = MagicMock()
+    backend._volume_manager.list_volumes.return_value = [
+        {"Name": "paude-mask-s-workspace-node_modules"},
+        {"Name": "paude-mask-s-workspace-target"},
+    ]
+    backend._volume_manager.get_volume_labels.side_effect = lambda n: {
+        "paude-mask-s-workspace-node_modules": {"paude.io/mask-host": str(empty)},
+        "paude-mask-s-workspace-target": {"paude.io/mask-host": str(populated)},
+    }[n]
+
+    backend._cleanup_mask_mounts("s", remove_volumes=True)
+
+    assert not empty.exists()        # empty mount-point removed
+    assert populated.exists()        # populated dir preserved
+    removed = [c.args[0] for c in backend._volume_manager.remove_volume.call_args_list]
+    assert "paude-mask-s-workspace-node_modules" in removed
+    assert "paude-mask-s-workspace-target" in removed
+
+
+def test_cleanup_mask_mounts_stop_preserves_volumes(tmp_path) -> None:
+    from paude.backends.podman import PodmanBackend
+
+    backend = PodmanBackend()
+    empty = tmp_path / "node_modules"
+    empty.mkdir()
+    backend._volume_manager = MagicMock()
+    backend._volume_manager.list_volumes.return_value = [
+        {"Name": "paude-mask-s-workspace-node_modules"},
+    ]
+    backend._volume_manager.get_volume_labels.return_value = {
+        "paude.io/mask-host": str(empty)
+    }
+
+    backend._cleanup_mask_mounts("s", remove_volumes=False)
+
+    assert not empty.exists()
+    backend._volume_manager.remove_volume.assert_not_called()

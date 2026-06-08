@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from paude.backends.podman.live import (
+    MaskMount,
     MountEntry,
     build_live_args,
     build_mount_specs,
@@ -44,6 +45,7 @@ class RunConfig:
     userns: str | None = None
     user: str | None = None
     run_flags: list[str] = field(default_factory=list)
+    mask_plan: list[MaskMount] = field(default_factory=list)
 
 
 def build_run_config(
@@ -56,7 +58,9 @@ def build_run_config(
     gid: int,
     engine_binary: str,
     linux: bool,
+    session_name: str,
     read_only: bool = False,
+    live_mask_force: bool = False,
     mount_dirs: list[str] | None = None,
 ) -> RunConfig:
     """Compose mounts + userns/user + extra run flags for live and/or nested modes.
@@ -79,6 +83,7 @@ def build_run_config(
     userns: str | None = None
     user: str | None = None
     run_flags: list[str] = []
+    mask_plan: list[MaskMount] = []
 
     if mount_dirs:
         live_preconditions(engine_binary=engine_binary, linux=linux)
@@ -99,11 +104,18 @@ def build_run_config(
                 )
             )
         spec = build_mount_specs(
-            entries, live_mask, uid=uid, gid=gid, read_only=read_only
+            entries,
+            live_mask,
+            uid=uid,
+            gid=gid,
+            session=session_name,
+            force=live_mask_force,
+            read_only=read_only,
         )
         mounts.extend(spec.mounts)
         userns = spec.userns
         user = spec.user
+        mask_plan = spec.mask_plan
     elif live:
         live_preconditions(engine_binary=engine_binary, linux=linux)
         unowned = workspace_is_unowned(workspace, uid=uid)
@@ -114,16 +126,29 @@ def build_run_config(
                 file=sys.stderr,
             )
         spec = build_live_args(
-            workspace, live_mask, uid=uid, gid=gid,
-            workspace_unowned=unowned, read_only=read_only,
+            workspace,
+            live_mask,
+            uid=uid,
+            gid=gid,
+            session=session_name,
+            force=live_mask_force,
+            workspace_unowned=unowned,
+            read_only=read_only,
         )
         mounts.extend(spec.mounts)
         userns = spec.userns
         user = spec.user
+        mask_plan = spec.mask_plan
     if nested:
         nested_preconditions(engine_binary=engine_binary, linux=linux)
         userns = nested_userns(uid, gid)  # size=65536 supersedes live's userns
         user = f"{uid}:0"
         run_flags.extend(build_nested_run_flags())
 
-    return RunConfig(mounts=mounts, userns=userns, user=user, run_flags=run_flags)
+    return RunConfig(
+        mounts=mounts,
+        userns=userns,
+        user=user,
+        run_flags=run_flags,
+        mask_plan=mask_plan,
+    )
