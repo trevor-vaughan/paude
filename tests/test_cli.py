@@ -2276,3 +2276,36 @@ def test_create_live_mask_allows_dotted_name(mock_create: MagicMock) -> None:
     mock_create.assert_called_once()
     _, kwargs = mock_create.call_args
     assert ".venv" in kwargs["live_mask"]
+
+
+# ---------------------------------------------------------------------------
+# --nested CLI option
+# ---------------------------------------------------------------------------
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_nested_threads_to_sessionconfig(mock_create: MagicMock) -> None:
+    """--nested is threaded through to create_podman_session."""
+    result = runner.invoke(app, ["create", "somename", "--nested"])
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["nested"] is True
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_default_is_not_nested(mock_create: MagicMock) -> None:
+    """Without --nested the create call receives nested=False."""
+    result = runner.invoke(app, ["create", "somename"])
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["nested"] is False
+
+
+def test_create_nested_with_openshift_errors() -> None:
+    """--nested with --backend openshift exits non-zero with an informative error."""
+    result = runner.invoke(app, ["create", "--backend", "openshift", "--nested"])
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code != 0
+    assert "nested" in output.lower() or "openshift" in output.lower()

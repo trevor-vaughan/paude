@@ -130,6 +130,10 @@ _SECTIONS: tuple[HelpSection, ...] = (
                 "paude create --live --live-mask dist --live-mask build",
                 "Live-mount, masking extra dirs with per-session volumes",
             ),
+            (
+                "paude create --nested --yolo",
+                "Nested containers inside the agent (podman + Linux only)",
+            ),
         ),
     ),
     HelpSection(
@@ -161,6 +165,9 @@ _SECTIONS: tuple[HelpSection, ...] = (
             " host GH_TOKEN is never auto-propagated.\n"
             "--live bind-mounts the host workspace (podman + Linux only);"
             " the network proxy remains mandatory in live mode.\n"
+            "--nested enables rootless podman-in-podman (podman + Linux only);"
+            " SELinux labels disabled, OCI masks removed, CAP_SYS_ADMIN added;"
+            " inner podman is rootless (not host root); proxy stays mandatory.\n"
             "See docs/SECURITY.md for full threat model."
         ),
     ),

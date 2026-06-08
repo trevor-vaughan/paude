@@ -46,6 +46,7 @@ class Session:
     provider: str | None = None
     version: str | None = None
     live: bool = False
+    nested: bool = False
 
 
 @dataclass
@@ -87,6 +88,7 @@ class SessionConfig:
     gpu: str | None = None
     live: bool = False
     live_mask: list[str] = field(default_factory=list)
+    nested: bool = False
     reuse_volume: bool = False
     ports: list[tuple[int, int]] = field(default_factory=list)
     otel_ports: list[int] = field(default_factory=list)

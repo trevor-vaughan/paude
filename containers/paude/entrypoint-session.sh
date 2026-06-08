@@ -24,6 +24,10 @@ source /usr/local/bin/entrypoint-lib-install.sh
 if [[ -f /usr/local/bin/entrypoint-lib-openclaw.sh ]]; then
     source /usr/local/bin/entrypoint-lib-openclaw.sh
 fi
+# Optional: nested podman-in-podman setup (may not exist in older container images)
+if [[ -f /usr/local/bin/entrypoint-lib-nested.sh ]]; then
+    source /usr/local/bin/entrypoint-lib-nested.sh
+fi
 
 # OpenShift CRI-O injects home=/ for arbitrary UIDs. Fix /etc/passwd directly
 # (made group-writable in Dockerfile) so all programs — including statically
@@ -132,6 +136,11 @@ fi
 if [[ -n "${GH_TOKEN:-}" ]] && [[ -z "${GH_CONFIG_DIR:-}" ]]; then
     export GH_CONFIG_DIR="/tmp/gh-config"
     mkdir -p "$GH_CONFIG_DIR" 2>/dev/null || true
+fi
+
+# Set up nested podman-in-podman when PAUDE_NESTED=1 (no-op otherwise)
+if type setup_nested &>/dev/null; then
+    setup_nested
 fi
 
 # Install agent if needed (skip if PAUDE_SKIP_AGENT_INSTALL or legacy PAUDE_SKIP_CLAUDE_INSTALL is set)

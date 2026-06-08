@@ -202,6 +202,17 @@ def session_create(
             ),
         ),
     ] = None,
+    nested: Annotated[
+        bool,
+        typer.Option(
+            "--nested",
+            help=(
+                "Enable rootless podman-in-podman inside the container. "
+                "Opt-in; podman + Linux only. The network-filtering proxy stays "
+                "active. Reduces isolation (SELinux off); see docs/SECURITY.md."
+            ),
+        ),
+    ] = False,
 ) -> None:
     """Create a new persistent session (does not start it)."""
     from paude.config import detect_config, parse_config
@@ -313,6 +324,13 @@ def session_create(
         )
         raise typer.Exit(1)
 
+    if nested and r_backend == BackendType.openshift:
+        typer.echo(
+            "Error: --nested is not supported with --backend openshift.",
+            err=True,
+        )
+        raise typer.Exit(1)
+
     if ssh_key and not host:
         typer.echo(
             "Error: --ssh-key requires --host.",
@@ -409,6 +427,7 @@ def session_create(
             otel_endpoint=r_otel_endpoint,
             live=live,
             live_mask=effective_live_mask,
+            nested=nested,
         )
     else:
         from paude.cli.create_openshift import create_openshift_session

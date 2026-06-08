@@ -79,7 +79,29 @@ The network-filtering proxy remains **mandatory** in live mode. Egress control i
 
 Masked directories (`node_modules`, `.venv`, `target` by default; configurable with `--live-mask`) are isolated per session using anonymous volumes — the agent sees an empty overlay for those paths and cannot read or modify the host copies.
 
-Socket mode, nested container mode, and other privileged escapes remain unsupported regardless of `--live`.
+Socket mode remains unsupported. Nested container mode is supported as an opt-in; see below.
+
+## Nested container mode (opt-in)
+
+`--nested` is **off by default**. It enables rootless podman-in-podman inside the agent container so the agent can build and run containers as part of its work.
+
+When `--nested` is passed, the host working directory is **not** additionally exposed — the isolation boundary for files is the same as a normal session. It is only supported on podman + Linux; passing `--nested` on Docker, OpenShift, or a non-Linux hosts is an error.
+
+The network-filtering proxy remains **mandatory** in nested mode. Egress control is unchanged.
+
+### Threat delta in nested mode
+
+| Threat | Status | Detail |
+|--------|--------|--------|
+| Agent builds/runs containers inside the session | Permitted (by design) | The inner podman is rootless; it runs inside the container's user namespace, not as host root |
+| Privilege escalation to host root | Blocked | The inner podman is rootless and confined to the container's user namespace — fundamentally different from socket mode, which would expose the host daemon and is why socket mode remains unsupported |
+| SELinux confinement | Reduced | `--security-opt label=disable` disables SELinux labels for the container; this is required for nested podman and is the principal isolation trade-off |
+| OCI default masks | Reduced | `--security-opt unmask=ALL` removes kernel path masking; required for `/proc` and `/sys` access inside the nested environment |
+| Capability surface | Widened | `CAP_SYS_ADMIN` is added; required for user-namespace operations in rootless nested podman |
+| Data exfiltration via network | Blocked | Proxy allowlist is unchanged; nested mode does not widen egress |
+| Agent reaches host filesystem outside the workspace | Blocked | Only the working directory is mounted; host paths are not exposed |
+
+Use the default mode for routine coding work. Enable `--nested` only when the task explicitly requires building or running containers inside the agent session, and treat the reduced SELinux and masking posture as an accepted trade-off for that capability.
 
 ## Unsupported devcontainer Properties (Security)
 

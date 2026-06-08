@@ -46,6 +46,7 @@ def create_podman_session(
     otel_endpoint: str | None = None,
     live: bool = False,
     live_mask: list[str] | None = None,
+    nested: bool = False,
 ) -> None:
     """Local container session creation logic (Podman or Docker)."""
     from paude.container import ImageManager
@@ -117,6 +118,7 @@ def create_podman_session(
         otel_endpoint=otel_endpoint,
         live=live,
         live_mask=live_mask or [],
+        nested=nested,
     )
 
     try:

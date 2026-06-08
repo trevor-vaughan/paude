@@ -112,6 +112,7 @@ class ContainerRunner:
         gpu: str | None = None,
         userns: str | None = None,
         user: str | None = None,
+        run_flags: list[str] | None = None,
         dns: list[str] | None = None,
         ports: list[tuple[int, int]] | None = None,
     ) -> str:
@@ -122,6 +123,8 @@ class ContainerRunner:
                 Used by live mode to remap host UID/GID into the container.
             user: User[:group] to run the container process as (e.g. ``1000:1000``).
                 Paired with ``userns`` for live-mount host-identity mapping.
+            run_flags: Additional raw ``podman create`` flags (e.g. device mounts,
+                security options, capability grants) appended after ``--user``.
 
         Returns:
             Container ID.
@@ -148,6 +151,8 @@ class ContainerRunner:
             args.extend(["--userns", userns])
         if user:
             args.extend(["--user", user])
+        if run_flags:
+            args.extend(run_flags)
 
         if network:
             net_spec = f"{network}:ip={network_ip}" if network_ip else network

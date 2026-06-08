@@ -18,3 +18,7 @@ class SessionNotFoundError(_BaseNotFound):
 
 class LiveModeUnsupportedError(Exception):
     """Live-mount mode requested on an unsupported backend or platform."""
+
+
+class NestedModeUnsupportedError(Exception):
+    """Nested mode requested on an unsupported backend or platform."""

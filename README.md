@@ -151,6 +151,25 @@ Key properties:
 
 **You'll know it's working when**: For CLI agents, `paude connect` shows the agent interface and `git pull` brings back commits. For OpenClaw, `paude connect` prints a URL — open it in your browser.
 
+### Nested container mode (opt-in, podman + Linux only)
+
+`--nested` lets the agent build and run containers inside the session using rootless podman-in-podman.
+
+```bash
+# Agent can run podman/docker commands inside the session
+paude create --nested --yolo my-project
+```
+
+Key properties:
+
+- **Opt-in** — default sessions have no nested container capability.
+- **podman + Linux only** — errors out on Docker, OpenShift, or non-Linux hosts.
+- **Network proxy stays active** — egress filtering is unchanged; the agent cannot exfiltrate data.
+- **Reduced isolation** — SELinux labels are disabled, OCI path masks are removed, and `CAP_SYS_ADMIN` is added; see [Security Model](docs/SECURITY.md) for the full threat delta.
+- **Inner podman is rootless** — the nested podman runs inside the container's user namespace, not as host root. This is the key distinction from socket mode (which exposes the host daemon), which is why socket mode remains unsupported.
+
+Use default mode for routine work; reach for `--nested` only when the task requires building or running containers inside the agent.
+
 ### OpenTelemetry Export
 
 Export agent telemetry (metrics, logs, traces) to any OTLP-compatible collector:

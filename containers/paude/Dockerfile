@@ -36,6 +36,9 @@ RUN dnf install -y dnf-plugins-core && \
         zip \
         tree \
         nss_wrapper \
+        podman \
+        fuse-overlayfs \
+        slirp4netns \
     && dnf clean all && \
     alternatives --install /usr/bin/python python /usr/bin/python3.12 1 && \
     alternatives --install /usr/bin/python3 python3 /usr/bin/python3.12 1
@@ -93,7 +96,11 @@ RUN useradd -M -d /home/paude -s /bin/bash -g 0 paude && \
     umask 0002 && \
     mkdir -p /home/paude/.claude /home/paude/.config && \
     chown -R paude:0 /home/paude && \
-    chmod g+w /etc/passwd
+    chmod g+w /etc/passwd && \
+    usermod --add-subuids 100000-165535 --add-subgids 100000-165535 paude && \
+    setcap cap_setuid+ep /usr/bin/newuidmap && \
+    setcap cap_setgid+ep /usr/bin/newgidmap && \
+    chmod g+w /etc/subuid /etc/subgid
 
 # NOTE: Claude Code is NOT installed here due to licensing restrictions.
 # It gets installed at user-side build time via a runtime layer.
@@ -107,6 +114,7 @@ COPY --chmod=755 entrypoint-lib-credentials.sh /usr/local/bin/entrypoint-lib-cre
 COPY --chmod=755 entrypoint-lib-config.sh /usr/local/bin/entrypoint-lib-config.sh
 COPY --chmod=755 entrypoint-lib-install.sh /usr/local/bin/entrypoint-lib-install.sh
 COPY --chmod=755 entrypoint-lib-openclaw.sh /usr/local/bin/entrypoint-lib-openclaw.sh
+COPY --chmod=755 entrypoint-lib-nested.sh /usr/local/bin/entrypoint-lib-nested.sh
 COPY --chmod=755 patch-proxy-fetch.sh /usr/local/bin/patch-proxy-fetch.sh
 COPY --chmod=755 patch-gemini-otel-proxy.sh /usr/local/bin/patch-gemini-otel-proxy.sh
 COPY --chmod=755 patch-openclaw-otel-proxy.sh /usr/local/bin/patch-openclaw-otel-proxy.sh

@@ -25,9 +25,9 @@ from paude.backends.podman.helpers import (
     proxy_container_name,
     volume_name,
 )
-from paude.backends.podman.live import build_live_args, live_preconditions
 from paude.backends.podman.port_forward import PodmanPortForwardManager
 from paude.backends.podman.proxy import PodmanProxyManager
+from paude.backends.podman.run_config import build_run_config
 from paude.backends.shared import (
     PAUDE_LABEL_AGENT,
     PAUDE_LABEL_APP,
@@ -35,6 +35,7 @@ from paude.backends.shared import (
     PAUDE_LABEL_DOMAINS,
     PAUDE_LABEL_GPU,
     PAUDE_LABEL_LIVE,
+    PAUDE_LABEL_NESTED,
     PAUDE_LABEL_OTEL_ENDPOINT,
     PAUDE_LABEL_OTEL_PORTS,
     PAUDE_LABEL_PROVIDER,
@@ -244,8 +245,16 @@ class PodmanBackend:
         """
         session_name = config.name or _generate_session_name(config.workspace)
 
-        if config.live:
-            live_preconditions(engine_binary=self._engine.binary, linux=is_linux())
+        run_cfg = build_run_config(
+            live=config.live,
+            live_mask=config.live_mask,
+            nested=config.nested,
+            workspace=config.workspace,
+            uid=os.getuid(),
+            gid=os.getgid(),
+            engine_binary=self._engine.binary,
+            linux=is_linux(),
+        )
 
         cname = container_name(session_name)
         vname = volume_name(session_name)
@@ -274,6 +283,8 @@ class PodmanBackend:
             labels[PAUDE_LABEL_YOLO] = "1"
         if config.live:
             labels[PAUDE_LABEL_LIVE] = "1"
+        if config.nested:
+            labels[PAUDE_LABEL_NESTED] = "1"
         labels[PAUDE_LABEL_DOMAINS] = ",".join(config.allowed_domains)
         if config.proxy_image:
             labels[PAUDE_LABEL_PROXY_IMAGE] = config.proxy_image
@@ -328,19 +339,7 @@ class PodmanBackend:
         # Build mounts with session volume
         mounts = list(config.mounts)
         mounts.extend(["-v", f"{vname}:/pvc"])
-
-        live_userns: str | None = None
-        live_user: str | None = None
-        if config.live:
-            spec = build_live_args(
-                config.workspace,
-                config.live_mask,
-                uid=os.getuid(),
-                gid=os.getgid(),
-            )
-            mounts.extend(spec.mounts)
-            live_userns = spec.userns
-            live_user = spec.user
+        mounts.extend(run_cfg.mounts)
 
         proxy_name_for_env = (
             (proxy_ip or proxy_container_name(session_name))
@@ -351,6 +350,8 @@ class PodmanBackend:
             config, agent, proxy_name=proxy_name_for_env
         )
         env["PAUDE_WORKSPACE"] = CONTAINER_WORKSPACE
+        if config.nested:
+            env["PAUDE_NESTED"] = "1"
 
         # Create container (stopped) — no real credentials are passed.
         # Agent gets stub ADC injected at start time.
@@ -370,8 +371,9 @@ class PodmanBackend:
                 network=network,
                 network_ip=agent_ip,
                 gpu=config.gpu,
-                userns=live_userns,
-                user=live_user,
+                userns=run_cfg.userns,
+                user=run_cfg.user,
+                run_flags=run_cfg.run_flags or None,
                 dns=dns,
                 ports=None,  # Port-forward proxy handles port access
             )

@@ -38,3 +38,23 @@ def test_create_container_omits_userns_user_by_default():
     args = list(runner.engine.run.call_args.args)
     assert "--userns" not in args
     assert "--user" not in args
+
+
+def test_create_container_emits_run_flags_when_set():
+    runner = _runner()
+    runner.create_container(
+        name="c", image="img", mounts=[], env={}, workdir="/pvc",
+        run_flags=["--device", "/dev/fuse"],
+    )
+    args = list(runner.engine.run.call_args.args)
+    assert "--device" in args
+    assert "/dev/fuse" in args
+
+
+def test_create_container_omits_run_flags_by_default():
+    runner = _runner()
+    runner.create_container(
+        name="c", image="img", mounts=[], env={}, workdir="/pvc",
+    )
+    args = list(runner.engine.run.call_args.args)
+    assert "--device" not in args
