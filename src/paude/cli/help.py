@@ -111,6 +111,14 @@ _SECTIONS: tuple[HelpSection, ...] = (
                 "paude create --plugin owner/repo",
                 "Install a claude marketplace plugin (repeatable)",
             ),
+            (
+                "paude create --env DEBUG=1 --env LOG_LEVEL=debug",
+                "Set container env vars explicitly (repeatable)",
+            ),
+            (
+                "paude create --env-passthrough ANTHROPIC_API_KEY",
+                "Forward a host env var by name (skipped if unset)",
+            ),
             ("paude create --dry-run", "Verify configuration without creating"),
             ("paude create --backend=docker", "Create session using Docker engine"),
             ("paude create --backend=openshift", "Create session on OpenShift cluster"),
@@ -174,6 +182,8 @@ _SECTIONS: tuple[HelpSection, ...] = (
             " is maximum risk mode.\n"
             "PAUDE_GITHUB_TOKEN is explicit only;"
             " host GH_TOKEN is never auto-propagated.\n"
+            "--env KEY=VALUE values appear briefly in the local podman create argv;"
+            " use paude's proxy-managed credentials for secrets instead.\n"
             "--live bind-mounts the host workspace (podman + Linux only);"
             " the network proxy remains mandatory in live mode.\n"
             "--nested enables rootless podman-in-podman (podman + Linux only);"

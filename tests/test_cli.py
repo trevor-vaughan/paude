@@ -2434,3 +2434,95 @@ def test_create_default_no_cache(mock_create: MagicMock) -> None:
     mock_create.assert_called_once()
     _, kwargs = mock_create.call_args
     assert kwargs["cache"] is False
+
+
+# ---------------------------------------------------------------------------
+# --env / --env-passthrough CLI flags
+# ---------------------------------------------------------------------------
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_env_kv_merges_into_session_env(mock_create: MagicMock) -> None:
+    """--env KEY=VALUE is merged into the env passed to create_podman_session."""
+    result = runner.invoke(app, ["create", "somename", "--env", "FOO=bar"])
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["env"]["FOO"] == "bar"
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_env_kv_value_with_equals(mock_create: MagicMock) -> None:
+    """--env KEY=a=b passes the full value including embedded '='."""
+    result = runner.invoke(app, ["create", "somename", "--env", "KEY=a=b"])
+    assert result.exit_code == 0, result.output
+    _, kwargs = mock_create.call_args
+    assert kwargs["env"]["KEY"] == "a=b"
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_env_kv_repeatable(mock_create: MagicMock) -> None:
+    """--env can be repeated to set multiple variables."""
+    result = runner.invoke(
+        app, ["create", "somename", "--env", "A=1", "--env", "B=2"]
+    )
+    assert result.exit_code == 0, result.output
+    _, kwargs = mock_create.call_args
+    assert kwargs["env"]["A"] == "1"
+    assert kwargs["env"]["B"] == "2"
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_env_passthrough_forwarded(
+    mock_create: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--env-passthrough forwards a set host env var into the session env."""
+    monkeypatch.setenv("HOMEVAR", "test_value_xyz")
+    result = runner.invoke(
+        app, ["create", "somename", "--env-passthrough", "HOMEVAR"]
+    )
+    assert result.exit_code == 0, result.output
+    _, kwargs = mock_create.call_args
+    assert kwargs["env"]["HOMEVAR"] == "test_value_xyz"
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_env_passthrough_absent_is_skipped(
+    mock_create: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--env-passthrough for an unset host var is silently skipped."""
+    monkeypatch.delenv("ABSENT_PASS_VAR", raising=False)
+    result = runner.invoke(
+        app, ["create", "somename", "--env-passthrough", "ABSENT_PASS_VAR"]
+    )
+    assert result.exit_code == 0, result.output
+    _, kwargs = mock_create.call_args
+    assert "ABSENT_PASS_VAR" not in kwargs["env"]
+
+
+def test_create_env_bad_kv_no_equals_exits_nonzero() -> None:
+    """--env entry without '=' exits non-zero with an error message."""
+    result = runner.invoke(app, ["create", "somename", "--env", "NOEQUALS"])
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code != 0
+    assert "Error" in output or "Invalid" in output
+
+
+def test_create_env_bad_key_exits_nonzero() -> None:
+    """--env with a key starting with a digit exits non-zero."""
+    result = runner.invoke(app, ["create", "somename", "--env", "1BAD=val"])
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code != 0
+    assert "Error" in output or "Invalid" in output
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_no_env_flags_unchanged(mock_create: MagicMock) -> None:
+    """Without --env or --env-passthrough the session env is unchanged."""
+    result = runner.invoke(app, ["create", "somename"])
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    # env dict must not contain FOO or any user-injected key
+    assert "FOO" not in kwargs["env"]
+    assert "NOEQUALS" not in kwargs["env"]

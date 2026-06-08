@@ -267,6 +267,23 @@ def session_create(
             ),
         ),
     ] = None,
+    env_kv: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--env",
+            help="Set a container env var (KEY=VALUE; repeatable).",
+        ),
+    ] = None,
+    env_passthrough: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--env-passthrough",
+            help=(
+                "Forward a host env var by NAME into the container "
+                "(repeatable; skipped if unset)."
+            ),
+        ),
+    ] = None,
 ) -> None:
     """Create a new persistent session (does not start it)."""
     from paude.config import detect_config, parse_config
@@ -423,6 +440,16 @@ def session_create(
         provider_name=r_provider,
         otel_endpoint=r_otel_endpoint,
     )
+
+    # Merge user-supplied --env / --env-passthrough overrides into the session env
+    from paude.environment import parse_env_overrides
+
+    try:
+        overrides = parse_env_overrides(env_kv or [], env_passthrough or [])
+    except ValueError as e:
+        typer.echo(f"Error: {e}", err=True)
+        raise typer.Exit(1) from None
+    env.update(overrides)
 
     # Compute OTEL proxy ports (non-standard ports to allow through proxy)
     otel_ports: list[int] = []

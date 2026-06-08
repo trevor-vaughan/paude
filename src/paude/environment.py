@@ -2,6 +2,34 @@
 
 from __future__ import annotations
 
+import os
+import re
+
+_ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def parse_env_overrides(
+    env_kv: list[str], passthrough_names: list[str]
+) -> dict[str, str]:
+    """Build an env dict from --env KEY=VALUE entries and --env-passthrough NAMEs.
+
+    KEY=VALUE entries are parsed on the first '='. Passthrough names pull the
+    value from the current process environment (skipped silently if unset).
+    Raises ValueError on a malformed KEY.
+    """
+    out: dict[str, str] = {}
+    for item in env_kv:
+        key, sep, value = item.partition("=")
+        if not sep or not _ENV_KEY_RE.match(key):
+            raise ValueError(f"Invalid --env entry: {item!r} (expected KEY=VALUE)")
+        out[key] = value
+    for name in passthrough_names:
+        if not _ENV_KEY_RE.match(name):
+            raise ValueError(f"Invalid --env-passthrough name: {name!r}")
+        if name in os.environ:
+            out[name] = os.environ[name]
+    return out
+
 
 def build_environment(agent_name: str = "claude") -> dict[str, str]:
     """Build the environment variables to pass to the container.

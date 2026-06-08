@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from paude.environment import build_environment, build_proxy_environment
+from paude.environment import (
+    build_environment,
+    build_proxy_environment,
+    parse_env_overrides,
+)
 
 
 class TestBuildEnvironment:
@@ -99,3 +103,74 @@ class TestBuildProxyEnvironment:
         assert env["SSL_CERT_DIR"] == "/etc/pki/tls/certs"
         assert env["CURL_CA_BUNDLE"] == "/tmp/paude-ca-bundle.pem"
         assert env["GIT_SSL_CAINFO"] == "/tmp/paude-ca-bundle.pem"
+
+
+class TestParseEnvOverrides:
+    """Tests for parse_env_overrides."""
+
+    def test_key_value_entry_parsed(self):
+        """KEY=VALUE is split on the first '='."""
+        result = parse_env_overrides(["FOO=bar"], [])
+        assert result == {"FOO": "bar"}
+
+    def test_value_may_contain_equals(self):
+        """Value containing '=' is preserved in full."""
+        result = parse_env_overrides(["KEY=a=b=c"], [])
+        assert result == {"KEY": "a=b=c"}
+
+    def test_empty_value_allowed(self):
+        """KEY= with an empty value is valid."""
+        result = parse_env_overrides(["KEY="], [])
+        assert result == {"KEY": ""}
+
+    def test_multiple_entries(self):
+        """Multiple KEY=VALUE entries are all collected."""
+        result = parse_env_overrides(["A=1", "B=2"], [])
+        assert result == {"A": "1", "B": "2"}
+
+    def test_passthrough_present_in_env(self, monkeypatch: pytest.MonkeyPatch):
+        """Passthrough name present in os.environ is forwarded."""
+        monkeypatch.setenv("MY_HOST_VAR", "host_value")
+        result = parse_env_overrides([], ["MY_HOST_VAR"])
+        assert result == {"MY_HOST_VAR": "host_value"}
+
+    def test_passthrough_absent_is_skipped(self, monkeypatch: pytest.MonkeyPatch):
+        """Passthrough name absent from os.environ is silently skipped."""
+        monkeypatch.delenv("ABSENT_VAR", raising=False)
+        result = parse_env_overrides([], ["ABSENT_VAR"])
+        assert result == {}
+
+    def test_combined_kv_and_passthrough(self, monkeypatch: pytest.MonkeyPatch):
+        """KEY=VALUE and passthrough are merged into one dict."""
+        monkeypatch.setenv("PASS_VAR", "from_host")
+        result = parse_env_overrides(["EXPLICIT=yes"], ["PASS_VAR"])
+        assert result == {"EXPLICIT": "yes", "PASS_VAR": "from_host"}
+
+    def test_kv_no_equals_raises(self):
+        """Entry with no '=' raises ValueError."""
+        with pytest.raises(ValueError, match="Invalid --env entry"):
+            parse_env_overrides(["NOEQUALS"], [])
+
+    def test_invalid_key_in_kv_raises(self):
+        """KEY starting with a digit raises ValueError."""
+        with pytest.raises(ValueError, match="Invalid --env entry"):
+            parse_env_overrides(["1BAD=value"], [])
+
+    def test_invalid_key_characters_in_kv_raises(self):
+        """KEY with a hyphen raises ValueError."""
+        with pytest.raises(ValueError, match="Invalid --env entry"):
+            parse_env_overrides(["BAD-KEY=value"], [])
+
+    def test_invalid_passthrough_name_raises(self):
+        """Passthrough name starting with digit raises ValueError."""
+        with pytest.raises(ValueError, match="Invalid --env-passthrough name"):
+            parse_env_overrides([], ["1BAD"])
+
+    def test_empty_inputs_return_empty_dict(self):
+        """Empty lists return an empty dict."""
+        assert parse_env_overrides([], []) == {}
+
+    def test_underscore_and_alphanumeric_key_valid(self):
+        """Keys with underscores and alphanumeric chars are valid."""
+        result = parse_env_overrides(["_MY_VAR_123=ok"], [])
+        assert result == {"_MY_VAR_123": "ok"}

@@ -238,6 +238,29 @@ Key properties:
 - **All agents** — runs regardless of which agent (`--agent`) the session uses.
 - **Re-applied on every new session** — scripts run each time a fresh tmux session is created, not on reconnect.
 
+### Environment Variables
+
+Pass extra environment variables into the container at creation time.
+
+```bash
+# Set a variable explicitly (shell expands $X before paude sees it)
+paude create --env DEBUG=1 --env LOG_LEVEL=debug my-project
+
+# Forward a host variable by name (silently skipped if unset on the host)
+paude create --env-passthrough MY_API_KEY my-project
+
+# Combine both forms; both are repeatable
+paude create --env REGION=us-east-1 --env-passthrough SOME_TOKEN my-project
+```
+
+Key properties:
+
+- **Off by default** — no `--env` or `--env-passthrough` flags means no change to the container environment.
+- **KEY validation** — keys must match `^[A-Za-z_][A-Za-z0-9_]*$`; an invalid key exits with an error before anything is created.
+- **Shell expansion is free** — your shell expands `$VAR` or `$(cmd)` in `--env KEY=$VAR` before paude sees the value.
+- **`--env-passthrough` is safe when unset** — if the named variable is not in the host environment, it is silently skipped.
+- **argv exposure** — `--env KEY=VALUE` values appear briefly in the local `podman create` argv; prefer paude's proxy-managed credential flow for secrets.
+
 ### OpenTelemetry Export
 
 Export agent telemetry (metrics, logs, traces) to any OTLP-compatible collector:
