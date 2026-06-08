@@ -171,6 +171,24 @@ Key properties:
 
 Use default mode for routine work; reach for `--nested` only when the task requires building or running containers inside the agent.
 
+### Extra-args relief valve (opt-in, advanced, podman/docker only)
+
+`--extra-args` appends raw flags to the `podman create` command, bypassing paude's curated flag set. It exists for capabilities paude does not expose (e.g. `--cap-add SYS_PTRACE`, `--device /dev/xyz`). Because it bypasses paude's safety flags, it requires an explicit acknowledgement via the `PAUDE_EXTRA_ARGS_ACK=1` environment variable.
+
+```bash
+# Append raw podman flags (must ack the bypass)
+PAUDE_EXTRA_ARGS_ACK=1 paude create --extra-args "--cap-add SYS_PTRACE" my-project
+```
+
+Key properties:
+
+- **Requires `PAUDE_EXTRA_ARGS_ACK=1`** — paude errors out without it, so the bypass is always intentional.
+- **podman/docker only** — rejected on `--backend openshift`.
+- **No validation** — flags are passed through verbatim (via `shlex.split`); paude does not inspect or sanitize them. You are responsible for their security implications.
+- **Composes with `--nested`** — extra flags are appended after nested mode's own run flags.
+
+See [Security Model](docs/SECURITY.md) for the full threat model.
+
 ### Sync host config (opt-in, Claude agents only)
 
 `--sync-config` mirrors your host `~/.claude` customizations into the session so the agent feels like your own setup.

@@ -151,6 +151,10 @@ _SECTIONS: tuple[HelpSection, ...] = (
                 "paude create --nested --yolo",
                 "Nested containers inside the agent (podman + Linux only)",
             ),
+            (
+                "PAUDE_EXTRA_ARGS_ACK=1 paude create --extra-args \"--cap-add SYS_PTRACE\"",  # noqa: E501
+                "Append raw podman flags (advanced; ack required)",
+            ),
         ),
     ),
     HelpSection(
@@ -196,6 +200,8 @@ _SECTIONS: tuple[HelpSection, ...] = (
             "--nested enables rootless podman-in-podman (podman + Linux only);"
             " SELinux labels disabled, OCI masks removed, CAP_SYS_ADMIN added;"
             " inner podman is rootless (not host root); proxy stays mandatory.\n"
+            "--extra-args appends raw podman flags (advanced; bypasses paude's curated"
+            " flags; podman/docker only; requires PAUDE_EXTRA_ARGS_ACK=1).\n"
             "See docs/SECURITY.md for full threat model."
         ),
     ),

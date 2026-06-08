@@ -1890,3 +1890,97 @@ class TestPodmanPortUrls:
         assert env is not None
         assert "PAUDE_PORT_URLS" in env
         assert env["PAUDE_PORT_URLS"] == "http://localhost:18789"
+
+
+# ---------------------------------------------------------------------------
+# --extra-args backend tests
+# ---------------------------------------------------------------------------
+
+
+class TestCreateSessionExtraArgs:
+    """Tests for extra_args wiring in PodmanBackend.create_session."""
+
+    @patch("paude.backends.podman.backend.ContainerRunner")
+    def test_extra_args_split_and_appended_to_run_flags(
+        self, mock_runner_class: MagicMock
+    ) -> None:
+        """extra_args is shlex-split and appended to run_flags passed to create_container."""
+        mock_runner = MagicMock()
+        mock_runner.container_exists.return_value = False
+        mock_runner_class.return_value = mock_runner
+
+        backend = _make_create_session_backend(mock_runner)
+
+        config = SessionConfig(
+            name="extra-session",
+            workspace=Path("/home/user/project"),
+            image="paude:latest",
+            extra_args="--cap-add FOO --device /dev/x",
+        )
+        backend.create_session(config)
+
+        mock_runner.create_container.assert_called_once()
+        kwargs = mock_runner.create_container.call_args.kwargs
+        run_flags: list[str] = kwargs["run_flags"]
+        assert "--cap-add" in run_flags
+        assert "FOO" in run_flags
+        assert "--device" in run_flags
+        assert "/dev/x" in run_flags
+
+    @patch("paude.backends.podman.backend.ContainerRunner")
+    def test_extra_args_composes_with_nested_run_flags(
+        self, mock_runner_class: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """extra_args appends after nested run_flags (both present)."""
+        import os as _os
+
+        mock_runner = MagicMock()
+        mock_runner.container_exists.return_value = False
+        mock_runner_class.return_value = mock_runner
+
+        backend = _make_create_session_backend(mock_runner)
+
+        monkeypatch.setattr(_os, "getuid", lambda: 1000)
+        monkeypatch.setattr(_os, "getgid", lambda: 1000)
+        monkeypatch.setattr(
+            "paude.backends.podman.backend.is_linux", lambda: True
+        )
+
+        config = SessionConfig(
+            name="nested-extra",
+            workspace=Path("/home/user/project"),
+            image="paude:latest",
+            nested=True,
+            extra_args="--cap-add NET_ADMIN",
+        )
+        backend.create_session(config)
+
+        kwargs = mock_runner.create_container.call_args.kwargs
+        run_flags: list[str] = kwargs["run_flags"]
+        # Nested flags must be present
+        assert "SYS_ADMIN" in run_flags
+        # extra_args must also be present
+        assert "--cap-add" in run_flags
+        assert "NET_ADMIN" in run_flags
+
+    @patch("paude.backends.podman.backend.ContainerRunner")
+    def test_no_extra_args_run_flags_unchanged(
+        self, mock_runner_class: MagicMock
+    ) -> None:
+        """Without extra_args, run_flags are None (default session, no nested/live)."""
+        mock_runner = MagicMock()
+        mock_runner.container_exists.return_value = False
+        mock_runner_class.return_value = mock_runner
+
+        backend = _make_create_session_backend(mock_runner)
+
+        config = SessionConfig(
+            name="plain-session",
+            workspace=Path("/home/user/project"),
+            image="paude:latest",
+        )
+        backend.create_session(config)
+
+        kwargs = mock_runner.create_container.call_args.kwargs
+        # No extra args + no nested/live = run_flags=None (empty list is falsy -> None)
+        assert kwargs["run_flags"] is None

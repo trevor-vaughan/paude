@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Annotated
 
@@ -284,6 +285,16 @@ def session_create(
             ),
         ),
     ] = None,
+    extra_args: Annotated[
+        str | None,
+        typer.Option(
+            "--extra-args",
+            help=(
+                "Raw flags appended to the container run command (advanced; "
+                "bypasses paude's curated flags). Requires PAUDE_EXTRA_ARGS_ACK=1."
+            ),
+        ),
+    ] = None,
 ) -> None:
     """Create a new persistent session (does not start it)."""
     from paude.config import detect_config, parse_config
@@ -402,6 +413,22 @@ def session_create(
             err=True,
         )
         raise typer.Exit(1)
+
+    if extra_args is not None:
+        if r_backend == BackendType.openshift:
+            typer.echo(
+                "Error: --extra-args is not supported with --backend openshift.",
+                err=True,
+            )
+            raise typer.Exit(1)
+        if os.environ.get("PAUDE_EXTRA_ARGS_ACK") != "1":
+            typer.echo(
+                "Error: --extra-args bypasses paude's curated container flags and "
+                "may reduce isolation. Set PAUDE_EXTRA_ARGS_ACK=1 to acknowledge "
+                "and proceed.",
+                err=True,
+            )
+            raise typer.Exit(1)
 
     if ssh_key and not host:
         typer.echo(
@@ -535,6 +562,7 @@ def session_create(
             cache=cache,
             sync_config=sync_config,
             plugins=plugins or [],
+            extra_args=extra_args,
         )
     else:
         from paude.cli.create_openshift import create_openshift_session

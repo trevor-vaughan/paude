@@ -2516,6 +2516,63 @@ def test_create_env_bad_key_exits_nonzero() -> None:
     assert "Error" in output or "Invalid" in output
 
 
+# ---------------------------------------------------------------------------
+# --extra-args CLI option
+# ---------------------------------------------------------------------------
+
+
+def test_create_extra_args_without_ack_exits_nonzero(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """--extra-args without PAUDE_EXTRA_ARGS_ACK=1 exits non-zero with ack message."""
+    monkeypatch.delenv("PAUDE_EXTRA_ARGS_ACK", raising=False)
+    result = runner.invoke(
+        app, ["create", "somename", "--extra-args", "--cap-add SYS_PTRACE"]
+    )
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code != 0
+    assert "PAUDE_EXTRA_ARGS_ACK" in output
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_extra_args_with_ack_threads_to_backend(
+    mock_create: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--extra-args with PAUDE_EXTRA_ARGS_ACK=1 passes extra_args to create_podman_session."""
+    monkeypatch.setenv("PAUDE_EXTRA_ARGS_ACK", "1")
+    result = runner.invoke(
+        app, ["create", "somename", "--extra-args", "--cap-add SYS_PTRACE"]
+    )
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["extra_args"] == "--cap-add SYS_PTRACE"
+
+
+def test_create_extra_args_with_openshift_exits_nonzero(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """--extra-args with --backend openshift exits non-zero with openshift error."""
+    monkeypatch.setenv("PAUDE_EXTRA_ARGS_ACK", "1")
+    result = runner.invoke(
+        app,
+        ["create", "--backend", "openshift", "--extra-args", "--cap-add SYS_PTRACE"],
+    )
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code != 0
+    assert "openshift" in output.lower()
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_default_has_no_extra_args(mock_create: MagicMock) -> None:
+    """Without --extra-args the create call receives extra_args=None (off by default)."""
+    result = runner.invoke(app, ["create", "somename"])
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["extra_args"] is None
+
+
 @patch("paude.cli.create_podman.create_podman_session")
 def test_create_no_env_flags_unchanged(mock_create: MagicMock) -> None:
     """Without --env or --env-passthrough the session env is unchanged."""

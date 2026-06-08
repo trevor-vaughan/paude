@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -378,6 +379,11 @@ class PodmanBackend:
         if config.plugins:
             env["PAUDE_PLUGINS"] = ",".join(config.plugins)
 
+        # Compose final run_flags: nested/live flags first, then caller-supplied extras.
+        final_run_flags: list[str] = list(run_cfg.run_flags)
+        if config.extra_args:
+            final_run_flags.extend(shlex.split(config.extra_args))
+
         # Create container (stopped) — no real credentials are passed.
         # Agent gets stub ADC injected at start time.
         print(f"Creating container {cname}...", file=sys.stderr)
@@ -398,7 +404,7 @@ class PodmanBackend:
                 gpu=config.gpu,
                 userns=run_cfg.userns,
                 user=run_cfg.user,
-                run_flags=run_cfg.run_flags or None,
+                run_flags=final_run_flags or None,
                 dns=dns,
                 ports=None,  # Port-forward proxy handles port access
             )

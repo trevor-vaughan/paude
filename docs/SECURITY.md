@@ -111,6 +111,23 @@ When `--sync-config` is passed, paude mirrors your host `~/.claude` customizatio
 
 The copied statusline script is wired into the session's `settings.json` and runs inside the container under the same proxy-filtered network as the agent — it cannot exfiltrate data.
 
+## Extra-args relief valve (opt-in, advanced)
+
+`--extra-args` is **off by default**. It appends raw flags directly to the `podman create` command, bypassing paude's curated safety flags. This is an escape hatch for capabilities paude does not expose (e.g. `--cap-add SYS_PTRACE`, `--device /dev/xyz`).
+
+Because it bypasses paude's flag curation, it is gated behind an explicit acknowledgement:
+
+```bash
+PAUDE_EXTRA_ARGS_ACK=1 paude create --extra-args "--cap-add SYS_PTRACE" my-project
+```
+
+Key properties:
+
+- **Opt-in** — the flag is not accepted unless `PAUDE_EXTRA_ARGS_ACK=1` is set in the environment.
+- **podman/docker only** — rejected outright with an error on `--backend openshift`.
+- **Composes with other flags** — extra-args are appended after paude's own run_flags (e.g. those added by `--nested`), so both sets of flags reach the container.
+- **No validation** — paude does not validate or sanitize the supplied flags. Use only flags you understand. Misconfigured flags can reduce container isolation or cause container creation to fail.
+
 ## Unsupported devcontainer Properties (Security)
 
 These properties are ignored for security reasons:
