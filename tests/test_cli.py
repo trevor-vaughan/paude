@@ -2307,6 +2307,69 @@ def test_create_live_mask_allows_dotted_name(mock_create: MagicMock) -> None:
 
 
 # ---------------------------------------------------------------------------
+# --mount (multi-directory) CLI option
+# ---------------------------------------------------------------------------
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_mount_threads_dirs_and_implies_live(mock_create: MagicMock) -> None:
+    """--mount (repeatable) threads mount_dirs and forces live=True."""
+    result = runner.invoke(
+        app, ["create", "somename", "--mount", "/a/proj1", "--mount", "/b/proj2"]
+    )
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["mount_dirs"] == ["/a/proj1", "/b/proj2"]
+    assert kwargs["live"] is True
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_default_mount_dirs_empty(mock_create: MagicMock) -> None:
+    """Without --mount the create call receives mount_dirs=[] and live unchanged."""
+    result = runner.invoke(app, ["create", "somename"])
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["mount_dirs"] == []
+    assert kwargs["live"] is False
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_mount_duplicate_basename_errors(mock_create: MagicMock) -> None:
+    """Duplicate container names error clearly and never reach the backend."""
+    result = runner.invoke(
+        app, ["create", "x", "--mount", "/x/src", "--mount", "/y/src"]
+    )
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code != 0, output
+    assert "HOST:CONTAINER" in output
+    mock_create.assert_not_called()
+
+
+def test_create_mount_with_openshift_errors() -> None:
+    """--mount with --backend openshift exits non-zero with a clear error."""
+    result = runner.invoke(
+        app, ["create", "--backend", "openshift", "--mount", "/a/proj"]
+    )
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code != 0
+    assert "openshift" in output.lower()
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_mount_host_container_form(mock_create: MagicMock) -> None:
+    """--mount HOST:CONTAINER disambiguates and is threaded verbatim."""
+    result = runner.invoke(
+        app, ["create", "x", "--mount", "/x/src:one", "--mount", "/y/src:two"]
+    )
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["mount_dirs"] == ["/x/src:one", "/y/src:two"]
+
+
+# ---------------------------------------------------------------------------
 # --nested CLI option
 # ---------------------------------------------------------------------------
 

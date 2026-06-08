@@ -7,7 +7,13 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from paude.backends.podman.live import build_live_args, live_preconditions
+from paude.backends.podman.live import (
+    MountEntry,
+    build_live_args,
+    build_mount_specs,
+    live_preconditions,
+    parse_mount_spec,
+)
 from paude.backends.podman.nested import (
     build_nested_run_flags,
     nested_preconditions,
@@ -51,6 +57,7 @@ def build_run_config(
     engine_binary: str,
     linux: bool,
     read_only: bool = False,
+    mount_dirs: list[str] | None = None,
 ) -> RunConfig:
     """Compose mounts + userns/user + extra run flags for live and/or nested modes.
 
@@ -60,6 +67,12 @@ def build_run_config(
     nested's userns and run flags. When neither is set, the result is all-empty/None
     (default behavior unchanged).
 
+    ``mount_dirs`` (non-empty) turns on the live-bind machinery for multiple host
+    directories instead of the single workspace: each spec is bound under
+    ``CONTAINER_WORKSPACE/<name>``. It REPLACES the single-workspace bind — the cwd
+    workspace is not also bound. It uses the same preconditions, ownership detection,
+    masks, and read-only suffix logic as single ``--live``.
+
     ``read_only`` only applies in live mode; it is silently ignored otherwise.
     """
     mounts: list[str] = []
@@ -67,7 +80,31 @@ def build_run_config(
     user: str | None = None
     run_flags: list[str] = []
 
-    if live:
+    if mount_dirs:
+        live_preconditions(engine_binary=engine_binary, linux=linux)
+        entries: list[MountEntry] = []
+        for spec_str in mount_dirs:
+            host, container = parse_mount_spec(spec_str)
+            host_path = Path(host)
+            unowned = workspace_is_unowned(host_path, uid=uid)
+            if unowned:
+                print(
+                    f"Warning: '{host}' is not owned by your user; --mount edits use "
+                    "an ephemeral overlay and will NOT persist to the host directory.",
+                    file=sys.stderr,
+                )
+            entries.append(
+                MountEntry(
+                    host_path=host_path, container_name=container, unowned=unowned
+                )
+            )
+        spec = build_mount_specs(
+            entries, live_mask, uid=uid, gid=gid, read_only=read_only
+        )
+        mounts.extend(spec.mounts)
+        userns = spec.userns
+        user = spec.user
+    elif live:
         live_preconditions(engine_binary=engine_binary, linux=linux)
         unowned = workspace_is_unowned(workspace, uid=uid)
         if unowned:

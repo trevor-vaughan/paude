@@ -178,8 +178,65 @@ def test_build_run_config_live_read_only_uses_ro_z(monkeypatch):
     """live=True, read_only=True on an owned workspace must produce :ro,z."""
     monkeypatch.delenv("PAUDE_FORCE_UNOWNED_MOUNTS", raising=False)
     monkeypatch.setattr(
-        run_config_module.os, "stat", lambda p: types.SimpleNamespace(st_uid=UID)
+        run_config_module.os, "stat", lambda p, *a, **k: types.SimpleNamespace(st_uid=UID)
     )
     cfg = _build(live=True, read_only=True, engine_binary="podman", linux=True)
     joined = " ".join(cfg.mounts)
     assert f"{WORKSPACE}:/pvc/workspace:ro,z" in joined
+
+
+# ---------------------------------------------------------------------------
+# mount_dirs (multi-directory) path
+# ---------------------------------------------------------------------------
+
+
+def test_mount_dirs_empty_unchanged():
+    """mount_dirs empty behaves exactly like the no-mode default."""
+    cfg = _build(mount_dirs=[])
+    assert cfg.mounts == []
+    assert cfg.userns is None
+    assert cfg.user is None
+
+
+def test_mount_dirs_binds_each_dir(monkeypatch):
+    """Two host dirs bind under /pvc/workspace/<basename> with :z and set userns/user."""
+    monkeypatch.delenv("PAUDE_FORCE_UNOWNED_MOUNTS", raising=False)
+    monkeypatch.setattr(
+        run_config_module.os, "stat", lambda p, *a, **k: types.SimpleNamespace(st_uid=UID)
+    )
+    cfg = _build(mount_dirs=["/x/a", "/y/b"], engine_binary="podman", linux=True)
+    joined = " ".join(cfg.mounts)
+    assert "/x/a:/pvc/workspace/a:z" in joined
+    assert "/y/b:/pvc/workspace/b:z" in joined
+    assert cfg.userns == "keep-id:uid=1000,gid=1000"
+    assert cfg.user == "1000:0"
+
+
+def test_mount_dirs_does_not_bind_workspace(monkeypatch):
+    """mount_dirs REPLACES the single-workspace live bind (no cwd bind)."""
+    monkeypatch.delenv("PAUDE_FORCE_UNOWNED_MOUNTS", raising=False)
+    monkeypatch.setattr(
+        run_config_module.os, "stat", lambda p, *a, **k: types.SimpleNamespace(st_uid=UID)
+    )
+    cfg = _build(mount_dirs=["/x/a"], engine_binary="podman", linux=True)
+    assert f"{WORKSPACE}:/pvc/workspace:" not in " ".join(cfg.mounts)
+
+
+def test_mount_dirs_duplicate_basename_raises(monkeypatch):
+    monkeypatch.delenv("PAUDE_FORCE_UNOWNED_MOUNTS", raising=False)
+    monkeypatch.setattr(
+        run_config_module.os, "stat", lambda p, *a, **k: types.SimpleNamespace(st_uid=UID)
+    )
+    with pytest.raises(ValueError, match="Duplicate mount target"):
+        _build(mount_dirs=["/x/src", "/y/src"], engine_binary="podman", linux=True)
+
+
+def test_mount_dirs_on_docker_raises():
+    with pytest.raises(LiveModeUnsupportedError):
+        _build(mount_dirs=["/x/a"], engine_binary="docker")
+
+
+def test_mount_dirs_unowned_uses_overlay(monkeypatch):
+    monkeypatch.setenv("PAUDE_FORCE_UNOWNED_MOUNTS", "1")
+    cfg = _build(mount_dirs=["/x/a"], engine_binary="podman", linux=True)
+    assert "/x/a:/pvc/workspace/a:O" in " ".join(cfg.mounts)

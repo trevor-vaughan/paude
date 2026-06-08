@@ -268,6 +268,7 @@ class PodmanBackend:
             engine_binary=self._engine.binary,
             linux=is_linux(),
             read_only=config.read_only,
+            mount_dirs=config.mount_dirs,
         )
 
         cname = container_name(session_name)

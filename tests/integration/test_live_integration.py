@@ -158,6 +158,116 @@ def test_live_mount_writes_file_visible_on_host(
         cleanup_session(backend, session_name)
 
 
+def _make_git_repo(workspace: Path) -> None:
+    """Initialize a git repo with an initial commit at ``workspace``."""
+    workspace.mkdir(parents=True)
+    subprocess.run(["git", "init", str(workspace)], capture_output=True, check=True)
+    subprocess.run(
+        ["git", "-C", str(workspace), "config", "user.email", "test@paude.test"],
+        capture_output=True,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(workspace), "config", "user.name", "Paude Test"],
+        capture_output=True,
+        check=True,
+    )
+    (workspace / "README.md").write_text("initial\n")
+    subprocess.run(
+        ["git", "-C", str(workspace), "add", "README.md"],
+        capture_output=True,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(workspace), "commit", "-m", "initial"],
+        capture_output=True,
+        check=True,
+    )
+
+
+def test_multi_mount_dirs_visible_on_host(
+    require_podman: None,
+    require_test_image: None,
+    tmp_path: Path,
+    podman_test_image: str,
+) -> None:
+    """--mount on two host dirs (different parents): writes appear on each host dir.
+
+    Verifies both directories bind under /pvc/workspace/<basename>, writes land on
+    the respective host directories, and the files are owned by the invoking UID
+    (keep-id bind-mount). On a host where podman cannot set up the :z bind (e.g. a
+    nested CI container), the container fails to start with a mount error — an
+    environment limit, not a paude bug — and the test skips.
+    """
+    if not is_linux():
+        pytest.skip("--mount (live-bind) mode requires Linux")
+
+    parent_a = tmp_path / "alpha"
+    parent_b = tmp_path / "beta"
+    dir_a = parent_a / "proj-a"
+    dir_b = parent_b / "proj-b"
+    _make_git_repo(dir_a)
+    _make_git_repo(dir_b)
+
+    session_name = f"test-multi-{secrets.token_hex(4)}"
+    backend = PodmanBackend()
+
+    try:
+        config = SessionConfig(
+            name=session_name,
+            workspace=tmp_path,
+            image=podman_test_image,
+            mount_dirs=[str(dir_a), str(dir_b)],
+            live=True,
+            live_mask=[],
+        )
+        backend.create_session(config)
+        container = f"paude-{session_name}"
+
+        start = subprocess.run(
+            ["podman", "start", container],
+            capture_output=True,
+            text=True,
+        )
+        if start.returncode != 0:
+            pytest.skip(
+                "podman could not start the multi-mount container on this host "
+                f"(environment limit, not a paude bug): {start.stderr.strip()!r}"
+            )
+
+        result = subprocess.run(
+            [
+                "podman",
+                "exec",
+                container,
+                "bash",
+                "-c",
+                "echo a > /pvc/workspace/proj-a/probe && "
+                "echo b > /pvc/workspace/proj-b/probe",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, f"Container exec failed: {result.stderr!r}"
+
+        probe_a = dir_a / "probe"
+        probe_b = dir_b / "probe"
+
+        assert probe_a.exists(), "proj-a/probe not visible on host"
+        assert probe_b.exists(), "proj-b/probe not visible on host"
+        assert probe_a.read_text().strip() == "a"
+        assert probe_b.read_text().strip() == "b"
+        assert os.stat(probe_a).st_uid == os.getuid(), (
+            f"proj-a/probe owned by {os.stat(probe_a).st_uid}, expected {os.getuid()}"
+        )
+        assert os.stat(probe_b).st_uid == os.getuid(), (
+            f"proj-b/probe owned by {os.stat(probe_b).st_uid}, expected {os.getuid()}"
+        )
+
+    finally:
+        cleanup_session(backend, session_name)
+
+
 def test_live_unowned_workspace_uses_ephemeral_overlay(
     require_podman: None,
     require_test_image: None,

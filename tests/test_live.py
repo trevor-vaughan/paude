@@ -9,8 +9,12 @@ import pytest
 from paude.backends.podman.live import (
     DEFAULT_LIVE_MASK,
     LiveModeUnsupportedError,
+    MountEntry,
     build_live_args,
+    build_mount_specs,
     live_preconditions,
+    mount_suffix,
+    parse_mount_spec,
 )
 
 
@@ -109,3 +113,135 @@ def test_build_live_args_read_only_unowned_uses_overlay():
         workspace_unowned=True, read_only=True,
     )
     assert spec.mounts[:2] == ["-v", "/home/u/proj:/pvc/workspace:O"]
+
+
+# ---------------------------------------------------------------------------
+# mount_suffix helper
+# ---------------------------------------------------------------------------
+
+
+def test_mount_suffix_owned_rw_is_z():
+    assert mount_suffix(unowned=False, read_only=False) == "z"
+
+
+def test_mount_suffix_owned_ro_is_ro_z():
+    assert mount_suffix(unowned=False, read_only=True) == "ro,z"
+
+
+def test_mount_suffix_unowned_is_overlay():
+    assert mount_suffix(unowned=True, read_only=False) == "O"
+
+
+def test_mount_suffix_unowned_read_only_still_overlay():
+    assert mount_suffix(unowned=True, read_only=True) == "O"
+
+
+# ---------------------------------------------------------------------------
+# parse_mount_spec
+# ---------------------------------------------------------------------------
+
+
+def test_parse_mount_spec_plain_path_uses_basename():
+    assert parse_mount_spec("/home/u/proj") == ("/home/u/proj", "proj")
+
+
+def test_parse_mount_spec_host_container_form():
+    assert parse_mount_spec("/h:cust") == ("/h", "cust")
+
+
+def test_parse_mount_spec_trailing_slash_basename():
+    assert parse_mount_spec("/home/u/proj/") == ("/home/u/proj/", "proj")
+
+
+def test_parse_mount_spec_rejects_empty():
+    with pytest.raises(ValueError, match="must not be empty"):
+        parse_mount_spec("")
+
+
+def test_parse_mount_spec_rejects_empty_host():
+    with pytest.raises(ValueError, match="host path must not be empty"):
+        parse_mount_spec(":cust")
+
+
+def test_parse_mount_spec_rejects_empty_container():
+    with pytest.raises(ValueError, match="container name"):
+        parse_mount_spec("/h:")
+
+
+def test_parse_mount_spec_rejects_container_with_slash():
+    with pytest.raises(ValueError, match="container name"):
+        parse_mount_spec("/h:a/b")
+
+
+def test_parse_mount_spec_rejects_container_dotdot():
+    with pytest.raises(ValueError, match="container name"):
+        parse_mount_spec("/h:..")
+
+
+def test_parse_mount_spec_rejects_root_path_no_basename():
+    with pytest.raises(ValueError, match="container name"):
+        parse_mount_spec("/")
+
+
+# ---------------------------------------------------------------------------
+# build_mount_specs
+# ---------------------------------------------------------------------------
+
+
+def _entry(host: str, name: str, unowned: bool = False) -> MountEntry:
+    return MountEntry(host_path=Path(host), container_name=name, unowned=unowned)
+
+
+def test_build_mount_specs_two_dirs_bind_with_z():
+    spec = build_mount_specs(
+        [_entry("/x/a", "a"), _entry("/y/b", "b")], [], uid=1000, gid=1000
+    )
+    assert spec.mounts == [
+        "-v", "/x/a:/pvc/workspace/a:z",
+        "-v", "/y/b:/pvc/workspace/b:z",
+    ]
+
+
+def test_build_mount_specs_userns_and_user():
+    spec = build_mount_specs([_entry("/x/a", "a")], [], uid=1000, gid=1000)
+    assert spec.userns == "keep-id:uid=1000,gid=1000"
+    assert spec.user == "1000:0"
+
+
+def test_build_mount_specs_masks_under_each_dir():
+    spec = build_mount_specs(
+        [_entry("/x/a", "a"), _entry("/y/b", "b")],
+        ["node_modules"],
+        uid=1,
+        gid=1,
+    )
+    assert spec.mounts == [
+        "-v", "/x/a:/pvc/workspace/a:z",
+        "-v", "/pvc/workspace/a/node_modules",
+        "-v", "/y/b:/pvc/workspace/b:z",
+        "-v", "/pvc/workspace/b/node_modules",
+    ]
+
+
+def test_build_mount_specs_unowned_entry_uses_overlay():
+    spec = build_mount_specs(
+        [_entry("/x/a", "a", unowned=True)], [], uid=1, gid=1
+    )
+    assert spec.mounts[:2] == ["-v", "/x/a:/pvc/workspace/a:O"]
+
+
+def test_build_mount_specs_read_only_uses_ro_z():
+    spec = build_mount_specs(
+        [_entry("/x/a", "a")], [], uid=1, gid=1, read_only=True
+    )
+    assert spec.mounts[:2] == ["-v", "/x/a:/pvc/workspace/a:ro,z"]
+
+
+def test_build_mount_specs_duplicate_container_name_raises():
+    with pytest.raises(ValueError, match="Duplicate mount target"):
+        build_mount_specs(
+            [_entry("/x/src", "src"), _entry("/y/src", "src")],
+            [],
+            uid=1,
+            gid=1,
+        )

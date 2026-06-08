@@ -196,6 +196,18 @@ def session_create(
             ),
         ),
     ] = False,
+    mount: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--mount",
+            help=(
+                "Bind a host directory into the session at "
+                "/pvc/workspace/<basename> (repeatable; arbitrary paths). Use "
+                "HOST:CONTAINER to set the in-container name. Implies --live; "
+                "podman + Linux only."
+            ),
+        ),
+    ] = None,
     live_mask: Annotated[
         list[str] | None,
         typer.Option(
@@ -414,6 +426,36 @@ def session_create(
         )
         raise typer.Exit(1)
 
+    mount_specs = mount or []
+    if mount_specs:
+        if r_backend == BackendType.openshift:
+            typer.echo(
+                "Error: --mount is not supported with --backend openshift.",
+                err=True,
+            )
+            raise typer.Exit(1)
+        # --mount turns on the live-bind machinery (host-owned files, proxy active).
+        live = True
+        # Pre-validate specs so duplicate/invalid names fail before any backend work.
+        from paude.backends.podman.live import parse_mount_spec
+
+        seen_names: set[str] = set()
+        for spec in mount_specs:
+            try:
+                _, container_name = parse_mount_spec(spec)
+            except ValueError as e:
+                typer.echo(f"Error: {e}", err=True)
+                raise typer.Exit(1) from None
+            if container_name in seen_names:
+                typer.echo(
+                    f"Error: duplicate mount target '/pvc/workspace/{container_name}'. "
+                    "Use --mount HOST:CONTAINER to give each directory a distinct "
+                    "in-container name.",
+                    err=True,
+                )
+                raise typer.Exit(1)
+            seen_names.add(container_name)
+
     if live and r_backend == BackendType.openshift:
         typer.echo(
             "Error: --live is not supported with --backend openshift.",
@@ -528,21 +570,37 @@ def session_create(
 
         from paude import git_checkpoint
 
-        if not git_checkpoint.is_git_repo(workspace):
-            if git_init_flag:
-                git_checkpoint.git_init(workspace)
-                typer.echo(f"Initialized git repository in {workspace}.", err=True)
-            else:
-                typer.echo(
-                    "Note: workspace is not a git repository; skipping live "
-                    "checkpoint. Use --git-init to enable checkpoint protection.",
-                    err=True,
-                )
-        if git_checkpoint.is_git_repo(workspace):
-            ts = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
-            tag = git_checkpoint.create_checkpoint_tag(workspace, name, ts)
-            if tag:
-                typer.echo(f"Created live checkpoint tag: {tag}", err=True)
+        ts = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+        if mount_specs:
+            # Checkpoint each mounted host dir that is a git repo (tagged by name).
+            from paude.backends.podman.live import parse_mount_spec
+
+            for spec in mount_specs:
+                host, container_name = parse_mount_spec(spec)
+                host_path = Path(host)
+                if git_checkpoint.is_git_repo(host_path):
+                    tag = git_checkpoint.create_checkpoint_tag(
+                        host_path, container_name, ts
+                    )
+                    if tag:
+                        typer.echo(
+                            f"Created live checkpoint tag in {host}: {tag}", err=True
+                        )
+        else:
+            if not git_checkpoint.is_git_repo(workspace):
+                if git_init_flag:
+                    git_checkpoint.git_init(workspace)
+                    typer.echo(f"Initialized git repository in {workspace}.", err=True)
+                else:
+                    typer.echo(
+                        "Note: workspace is not a git repository; skipping live "
+                        "checkpoint. Use --git-init to enable checkpoint protection.",
+                        err=True,
+                    )
+            if git_checkpoint.is_git_repo(workspace):
+                tag = git_checkpoint.create_checkpoint_tag(workspace, name, ts)
+                if tag:
+                    typer.echo(f"Created live checkpoint tag: {tag}", err=True)
 
     if r_backend in (BackendType.podman, BackendType.docker):
         from paude.cli.create_podman import create_podman_session
@@ -579,6 +637,7 @@ def session_create(
             otel_endpoint=r_otel_endpoint,
             live=live,
             live_mask=effective_live_mask,
+            mount_dirs=mount_specs,
             nested=nested,
             read_only=read_only,
             cache=cache,

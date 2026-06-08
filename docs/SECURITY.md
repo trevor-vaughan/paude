@@ -79,6 +79,10 @@ The network-filtering proxy remains **mandatory** in live mode. Egress control i
 
 Masked directories (`node_modules`, `.venv`, `target` by default; configurable with `--live-mask`) are isolated per session using anonymous volumes — the agent sees an empty overlay for those paths and cannot read or modify the host copies.
 
+### Multiple directories (`--mount`)
+
+`--mount PATH` (repeatable) bind-mounts one or more arbitrary host directories at `/pvc/workspace/<basename>` and **implies `--live`**. Each mounted directory carries the identical live-bind posture described above — host-owned files via keep-id, the same `:O`/`:ro,z`/`:z` suffix selection (unowned overlay, read-only, read-write), the same per-directory masking, and the mandatory network proxy. The threat delta in the table above applies independently to every mounted directory; no directory outside the explicit `--mount` list is exposed (the current directory is **not** auto-mounted when `--mount` is used). Duplicate in-container names are rejected rather than silently overwriting one bind with another.
+
 Socket mode remains unsupported. Nested container mode is supported as an opt-in; see below.
 
 ## Nested container mode (opt-in)

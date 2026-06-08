@@ -152,6 +152,14 @@ _SECTIONS: tuple[HelpSection, ...] = (
                 "Live-mount, masking extra dirs with per-session volumes",
             ),
             (
+                "paude create --mount ~/api --mount ~/web",
+                "Live-mount several host dirs at /pvc/workspace/<basename> (implies --live)",  # noqa: E501
+            ),
+            (
+                "paude create --mount ~/a/src:one --mount ~/b/src:two",
+                "Disambiguate same-basename dirs via --mount HOST:CONTAINER",
+            ),
+            (
                 "paude create --nested --yolo",
                 "Nested containers inside the agent (podman + Linux only)",
             ),
@@ -201,6 +209,9 @@ _SECTIONS: tuple[HelpSection, ...] = (
             " use paude's proxy-managed credentials for secrets instead.\n"
             "--live bind-mounts the host workspace (podman + Linux only);"
             " the network proxy remains mandatory in live mode.\n"
+            "--mount bind-mounts one or more arbitrary host dirs at"
+            " /pvc/workspace/<basename> (implies --live; podman + Linux only);"
+            " same live-bind posture (host-owned, proxy active) per dir.\n"
             "--nested enables rootless podman-in-podman (podman + Linux only);"
             " SELinux labels disabled, OCI masks removed, CAP_SYS_ADMIN added;"
             " inner podman is rootless (not host root); proxy stays mandatory.\n"

@@ -152,6 +152,25 @@ Key properties:
 
 **You'll know it's working when**: For CLI agents, `paude connect` shows the agent interface and `git pull` brings back commits. For OpenClaw, `paude connect` prints a URL — open it in your browser.
 
+#### Multiple directories with `--mount`
+
+`--mount PATH` live-mounts an arbitrary host directory at `/pvc/workspace/<basename>`. It is repeatable, so you can bring several projects into one session. `--mount` **implies `--live`** and shares the same posture (podman + Linux only, host-owned files, network proxy active, masking, read-only/`--read-only` and unowned-overlay handling per directory).
+
+```bash
+# Two projects from anywhere on the host, mounted side by side
+paude create --mount ~/work/api --mount ~/work/web my-session
+
+# Same basename in both → disambiguate the in-container name with HOST:CONTAINER
+paude create --mount ~/a/src:api --mount ~/b/src:web my-session
+```
+
+Key properties:
+
+- **Explicit-only** — when `--mount` is used, the current directory is **not** auto-mounted. List every directory you want.
+- **Arbitrary absolute paths** — directories may live anywhere; each appears at `/pvc/workspace/<basename>` (or the explicit `CONTAINER` name).
+- **Duplicate names error** — two directories that resolve to the same `/pvc/workspace/<name>` are rejected with a message telling you to use `--mount HOST:CONTAINER` to disambiguate.
+- **Per-directory checkpoints** — each mounted directory that is a git repo gets its own `paude-checkpoint/<name>/<timestamp>` tag.
+
 ### Nested container mode (opt-in, podman + Linux only)
 
 `--nested` lets the agent build and run containers inside the session using rootless podman-in-podman.
