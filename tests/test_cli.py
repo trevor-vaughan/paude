@@ -2309,3 +2309,42 @@ def test_create_nested_with_openshift_errors() -> None:
     output = result.stdout + (result.stderr or "")
     assert result.exit_code != 0
     assert "nested" in output.lower() or "openshift" in output.lower()
+
+
+# ---------------------------------------------------------------------------
+# --git-init / live checkpoint CLI options
+# ---------------------------------------------------------------------------
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_live_git_init_initializes_repo(
+    mock_create: MagicMock, tmp_path: Path
+) -> None:
+    """--live --git-init initializes a git repo in the workspace when none exists."""
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    # Confirm it is not a git repo yet
+    assert not (workspace / ".git").exists()
+
+    result = runner.invoke(
+        app, ["create", "x", "--live", "--git-init"], catch_exceptions=False
+    )
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code == 0, output
+    # The cwd used by the CLI is monkeypatched to tmp_path by _isolate_config;
+    # --git-init should have initialized a repo there.
+    assert (tmp_path / ".git").exists()
+    mock_create.assert_called_once()
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_live_without_git_init_warns_on_non_repo(
+    mock_create: MagicMock,
+) -> None:
+    """--live without --git-init on a non-repo cwd prints a skip note but continues."""
+    # _isolate_config already chdir'd to a plain tmp_path (no .git)
+    result = runner.invoke(app, ["create", "x", "--live"])
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code == 0, output
+    assert "not a git repository" in output.lower() or "git-init" in output.lower()
+    mock_create.assert_called_once()

@@ -202,6 +202,14 @@ def session_create(
             ),
         ),
     ] = None,
+    git_init_flag: Annotated[
+        bool,
+        typer.Option(
+            "--git-init",
+            help="Initialize a git repo in the workspace if needed (for --live "
+                 "checkpoint protection).",
+        ),
+    ] = False,
     nested: Annotated[
         bool,
         typer.Option(
@@ -399,6 +407,27 @@ def session_create(
             err=True,
         )
         r_git = False
+
+    if live:
+        from datetime import UTC, datetime
+
+        from paude import git_checkpoint
+
+        if not git_checkpoint.is_git_repo(workspace):
+            if git_init_flag:
+                git_checkpoint.git_init(workspace)
+                typer.echo(f"Initialized git repository in {workspace}.", err=True)
+            else:
+                typer.echo(
+                    "Note: workspace is not a git repository; skipping live "
+                    "checkpoint. Use --git-init to enable checkpoint protection.",
+                    err=True,
+                )
+        if git_checkpoint.is_git_repo(workspace):
+            ts = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+            tag = git_checkpoint.create_checkpoint_tag(workspace, name, ts)
+            if tag:
+                typer.echo(f"Created live checkpoint tag: {tag}", err=True)
 
     if r_backend in (BackendType.podman, BackendType.docker):
         from paude.cli.create_podman import create_podman_session
