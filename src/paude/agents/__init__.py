@@ -9,6 +9,7 @@ from paude.agents.cursor import CursorAgent
 from paude.agents.gascity import GascityAgent
 from paude.agents.gemini import GeminiAgent
 from paude.agents.openclaw import OpenClawAgent
+from paude.agents.opencode import OpenCodeAgent
 
 __all__ = [
     "Agent",
@@ -19,6 +20,7 @@ __all__ = [
     "GascityAgent",
     "GeminiAgent",
     "OpenClawAgent",
+    "OpenCodeAgent",
     "get_agent",
     "list_agents",
 ]
@@ -30,6 +32,7 @@ _REGISTRY: dict[str, type] = {
     "gascity": GascityAgent,
     "gemini": GeminiAgent,
     "openclaw": OpenClawAgent,
+    "opencode": OpenCodeAgent,
 }
 
 

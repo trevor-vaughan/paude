@@ -57,6 +57,15 @@ AGENT_PROVIDERS: dict[str, dict[str, AgentProviderConfig]] = {
     "gemini": {
         "google": AgentProviderConfig(),
     },
+    # opencode is provider-agnostic: it reads whichever provider key is
+    # configured in its own config. The agent itself lists every supported
+    # provider key in secret_env_vars (see OpenCodeAgent), so these entries
+    # only drive --provider validation and provider domain-alias selection.
+    "opencode": {
+        "anthropic": AgentProviderConfig(),
+        "openai": AgentProviderConfig(),
+        "google": AgentProviderConfig(),
+    },
 }
 
 # Default provider for each agent (used when --provider is not specified).
@@ -67,6 +76,7 @@ DEFAULT_PROVIDER: dict[str, str] = {
     "openclaw": "vertex",
     "cursor": "cursor",
     "gemini": "google",
+    "opencode": "anthropic",
 }
 
 

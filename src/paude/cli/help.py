@@ -180,6 +180,7 @@ _SECTIONS: tuple[HelpSection, ...] = (
             ("--agent gascity", "Gas City (multi-agent orchestration)"),
             ("--agent gemini", "Gemini CLI"),
             ("--agent openclaw", "OpenClaw (web UI on port 18789)"),
+            ("--agent opencode", "opencode (multi-provider)"),
             ("", ""),
             ("--provider vertex", "Vertex AI (default for claude, openclaw)"),
             ("--provider anthropic", "Anthropic API"),

@@ -27,6 +27,19 @@ DOMAIN_ALIASES: dict[str, list[str]] = {
     "codex": [
         ".chatgpt.com",
     ],
+    "opencode": [
+        # opencode is multi-provider; allow every provider endpoint it
+        # supports so users can switch providers without editing domains.
+        "opencode.ai",  # config schema + install/update metadata
+        ".anthropic.com",  # anthropic
+        ".openai.com",  # openai
+        "openrouter.ai",  # openrouter
+        "generativelanguage.googleapis.com",  # gemini (Google AI Studio)
+        ".groq.com",  # groq
+        ".mistral.ai",  # mistral
+        ".deepseek.com",  # deepseek
+        ".x.ai",  # xai (Grok)
+    ],
     "gemini": [
         "cloudcode-pa.googleapis.com",
         "play.googleapis.com",

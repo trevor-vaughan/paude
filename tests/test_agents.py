@@ -20,6 +20,7 @@ from paude.agents.cursor import CursorAgent
 from paude.agents.gascity import GascityAgent
 from paude.agents.gemini import GeminiAgent
 from paude.agents.openclaw import OpenClawAgent
+from paude.agents.opencode import OpenCodeAgent
 
 
 class TestRegistry:
@@ -58,10 +59,17 @@ class TestRegistry:
         agent = get_agent("openclaw")
         assert isinstance(agent, OpenClawAgent)
 
+    def test_get_agent_opencode(self) -> None:
+        agent = get_agent("opencode")
+        assert isinstance(agent, OpenCodeAgent)
+
     def test_get_agent_error_lists_available(self) -> None:
         with pytest.raises(
             ValueError,
-            match="Available: claude, codex, cursor, gascity, gemini, openclaw",
+            match=(
+                "Available: claude, codex, cursor, gascity, "
+                "gemini, openclaw, opencode"
+            ),
         ):
             get_agent("bad")
 
@@ -73,6 +81,7 @@ class TestRegistry:
         assert "gascity" in agents
         assert "gemini" in agents
         assert "openclaw" in agents
+        assert "opencode" in agents
         assert agents == sorted(agents)
 
 
@@ -1378,3 +1387,260 @@ class TestOpenClawAgentSandboxConfig:
             "/home/paude", "/workspace", "", yolo=True
         )
         assert '"profile": "coding"' in script
+
+
+class TestOpenCodeAgentConfig:
+    """Tests for OpenCodeAgent configuration values."""
+
+    def test_name(self) -> None:
+        assert OpenCodeAgent().config.name == "opencode"
+
+    def test_display_name(self) -> None:
+        assert OpenCodeAgent().config.display_name == "opencode"
+
+    def test_process_name(self) -> None:
+        assert OpenCodeAgent().config.process_name == "opencode"
+
+    def test_session_name(self) -> None:
+        assert OpenCodeAgent().config.session_name == "opencode"
+
+    def test_install_script(self) -> None:
+        cfg = OpenCodeAgent().config
+        assert "opencode.ai/install" in cfg.install_script
+
+    def test_config_dir_name(self) -> None:
+        assert OpenCodeAgent().config.config_dir_name == ".config/opencode"
+
+    def test_config_file_name_is_none(self) -> None:
+        assert OpenCodeAgent().config.config_file_name is None
+
+    def test_yolo_flag(self) -> None:
+        assert (
+            OpenCodeAgent().config.yolo_flag == "--dangerously-skip-permissions"
+        )
+
+    def test_clear_command_is_none(self) -> None:
+        assert OpenCodeAgent().config.clear_command is None
+
+    def test_secret_env_vars_include_all_providers(self) -> None:
+        cfg = OpenCodeAgent().config
+        for key in (
+            "ANTHROPIC_API_KEY",
+            "OPENAI_API_KEY",
+            "OPENROUTER_API_KEY",
+            "GEMINI_API_KEY",
+            "GROQ_API_KEY",
+            "MISTRAL_API_KEY",
+            "DEEPSEEK_API_KEY",
+            "XAI_API_KEY",
+        ):
+            assert key in cfg.secret_env_vars
+
+    def test_secret_env_vars_no_duplicates(self) -> None:
+        cfg = OpenCodeAgent().config
+        assert len(cfg.secret_env_vars) == len(set(cfg.secret_env_vars))
+
+    def test_passthrough_vars_empty(self) -> None:
+        assert OpenCodeAgent().config.passthrough_env_vars == []
+
+    def test_passthrough_prefixes_empty(self) -> None:
+        assert OpenCodeAgent().config.passthrough_env_prefixes == []
+
+    def test_extra_domain_aliases(self) -> None:
+        assert OpenCodeAgent().config.extra_domain_aliases == ["opencode"]
+
+    def test_env_vars_disable_autoupdate_and_lsp(self) -> None:
+        cfg = OpenCodeAgent().config
+        assert cfg.env_vars == {
+            "OPENCODE_DISABLE_AUTOUPDATE": "1",
+            "OPENCODE_DISABLE_LSP_DOWNLOAD": "1",
+        }
+
+    def test_activity_files_empty(self) -> None:
+        assert OpenCodeAgent().config.activity_files == []
+
+    def test_exposed_ports_empty(self) -> None:
+        assert OpenCodeAgent().config.exposed_ports == []
+
+    def test_default_base_image_is_none(self) -> None:
+        assert OpenCodeAgent().config.default_base_image is None
+
+    def test_resolved_provider_is_default(self) -> None:
+        assert OpenCodeAgent().config.provider == "anthropic"
+
+    def test_openai_provider_resolves(self) -> None:
+        assert OpenCodeAgent(provider="openai").config.provider == "openai"
+
+
+class TestOpenCodeAgentDockerfile:
+    """Tests for OpenCodeAgent.dockerfile_install_lines."""
+
+    def test_returns_list(self) -> None:
+        lines = OpenCodeAgent().dockerfile_install_lines("/home/paude")
+        assert isinstance(lines, list)
+        assert len(lines) > 0
+
+    def test_contains_install_url(self) -> None:
+        lines = OpenCodeAgent().dockerfile_install_lines("/home/paude")
+        text = "\n".join(lines)
+        assert "opencode.ai/install" in text
+
+    def test_contains_no_modify_path(self) -> None:
+        lines = OpenCodeAgent().dockerfile_install_lines("/home/paude")
+        text = "\n".join(lines)
+        assert "--no-modify-path" in text
+
+    def test_creates_install_dir_before_move(self) -> None:
+        # The opencode installer drops the binary in $HOME/.opencode/bin; paude
+        # moves it into $HOME/.local/bin. That target dir does not exist in the
+        # base image, so the install must `mkdir -p` it BEFORE the `mv`, or the
+        # build fails with "cannot move ... No such file or directory".
+        text = "\n".join(OpenCodeAgent().dockerfile_install_lines("/home/paude"))
+        assert 'mkdir -p "$HOME/.local/bin"' in text
+        assert text.index('mkdir -p "$HOME/.local/bin"') < text.index(
+            'mv "$HOME/.opencode/bin/opencode"'
+        )
+
+    def test_sets_path(self) -> None:
+        lines = OpenCodeAgent().dockerfile_install_lines("/home/paude")
+        text = "\n".join(lines)
+        assert "/home/paude/.local/bin" in text
+
+    def test_uses_container_home(self) -> None:
+        lines = OpenCodeAgent().dockerfile_install_lines("/custom/home")
+        text = "\n".join(lines)
+        assert "/custom/home" in text
+
+    def test_pipefail_shell(self) -> None:
+        lines = OpenCodeAgent().dockerfile_install_lines("/home/paude")
+        text = "\n".join(lines)
+        assert "pipefail" in text
+
+    def test_binary_verification(self) -> None:
+        lines = OpenCodeAgent().dockerfile_install_lines("/home/paude")
+        text = "\n".join(lines)
+        assert "test -x /home/paude/.local/bin/opencode" in text
+
+    def test_shell_reset(self) -> None:
+        lines = OpenCodeAgent().dockerfile_install_lines("/home/paude")
+        assert 'SHELL ["/bin/sh", "-c"]' in lines
+
+    def test_error_message(self) -> None:
+        lines = OpenCodeAgent().dockerfile_install_lines("/home/paude")
+        text = "\n".join(lines)
+        assert "ERROR" in text
+        assert "installation failed" in text
+
+    def test_contains_umask(self) -> None:
+        lines = OpenCodeAgent().dockerfile_install_lines("/home/paude")
+        text = "\n".join(lines)
+        assert "umask 0002" in text
+
+
+class TestOpenCodeAgentLaunchCommand:
+    """Tests for OpenCodeAgent.launch_command."""
+
+    def test_no_args(self) -> None:
+        assert OpenCodeAgent().launch_command("") == "opencode"
+
+    def test_with_args(self) -> None:
+        assert OpenCodeAgent().launch_command("--flag") == "opencode --flag"
+
+
+class TestOpenCodeAgentHostConfigMounts:
+    """Tests for OpenCodeAgent.host_config_mounts."""
+
+    def test_empty_when_no_config(self, tmp_path: Path) -> None:
+        mounts = OpenCodeAgent().host_config_mounts(tmp_path)
+        assert mounts == []
+
+    def test_empty_when_dir_exists(self, tmp_path: Path) -> None:
+        opencode_dir = tmp_path / ".config" / "opencode"
+        opencode_dir.mkdir(parents=True)
+        mounts = OpenCodeAgent().host_config_mounts(tmp_path)
+        assert mounts == []
+
+
+class TestOpenCodeAgentBuildEnvironment:
+    """Tests for OpenCodeAgent.build_environment."""
+
+    def test_includes_static_env_vars_when_no_host_vars_set(self) -> None:
+        with patch.dict("os.environ", {}, clear=True):
+            env = OpenCodeAgent().build_environment()
+            assert env == {
+                "OPENCODE_DISABLE_AUTOUPDATE": "1",
+                "OPENCODE_DISABLE_LSP_DOWNLOAD": "1",
+            }
+
+    def test_does_not_include_secret_vars(self) -> None:
+        with patch.dict(
+            "os.environ",
+            {"ANTHROPIC_API_KEY": "sk-test", "OPENAI_API_KEY": "sk-2"},
+            clear=True,
+        ):
+            env = OpenCodeAgent().build_environment()
+            assert "ANTHROPIC_API_KEY" not in env
+            assert "OPENAI_API_KEY" not in env
+
+    def test_secret_env_collects_all_provider_keys(self) -> None:
+        with patch.dict(
+            "os.environ",
+            {
+                "ANTHROPIC_API_KEY": "sk-ant",
+                "OPENAI_API_KEY": "sk-oai",
+                "GROQ_API_KEY": "sk-groq",
+                "UNRELATED": "x",
+            },
+            clear=True,
+        ):
+            env = build_secret_environment_from_config(OpenCodeAgent().config)
+            assert env == {
+                "ANTHROPIC_API_KEY": "sk-ant",
+                "OPENAI_API_KEY": "sk-oai",
+                "GROQ_API_KEY": "sk-groq",
+            }
+
+
+class TestOpenCodeAgentSandboxConfig:
+    """Tests for OpenCodeAgent.apply_sandbox_config."""
+
+    def test_returns_bash_script(self) -> None:
+        script = OpenCodeAgent().apply_sandbox_config("/home/paude", "/workspace", "")
+        assert script.startswith("#!/bin/bash")
+
+    def test_creates_config_dir(self) -> None:
+        script = OpenCodeAgent().apply_sandbox_config("/home/paude", "/workspace", "")
+        assert ".config/opencode" in script
+
+    def test_home_path_parameterized(self) -> None:
+        script = OpenCodeAgent().apply_sandbox_config("/custom/home", "/workspace", "")
+        assert "/custom/home/.config/opencode" in script
+
+    def test_forces_permission_allow(self) -> None:
+        script = OpenCodeAgent().apply_sandbox_config("/home/paude", "/workspace", "")
+        assert '.permission = "allow"' in script
+
+    def test_forces_share_disabled(self) -> None:
+        script = OpenCodeAgent().apply_sandbox_config("/home/paude", "/workspace", "")
+        assert '.share = "disabled"' in script
+
+    def test_forces_autoupdate_false(self) -> None:
+        script = OpenCodeAgent().apply_sandbox_config("/home/paude", "/workspace", "")
+        assert ".autoupdate = false" in script
+
+    def test_uses_jq(self) -> None:
+        script = OpenCodeAgent().apply_sandbox_config("/home/paude", "/workspace", "")
+        assert "jq" in script
+
+    def test_writes_opencode_jsonc(self) -> None:
+        script = OpenCodeAgent().apply_sandbox_config("/home/paude", "/workspace", "")
+        assert "opencode.jsonc" in script
+
+    def test_yolo_does_not_change_config(self) -> None:
+        script_normal = OpenCodeAgent().apply_sandbox_config(
+            "/home/paude", "/workspace", ""
+        )
+        script_yolo = OpenCodeAgent().apply_sandbox_config(
+            "/home/paude", "/workspace", "", yolo=True
+        )
+        assert script_normal == script_yolo

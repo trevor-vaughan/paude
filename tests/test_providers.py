@@ -124,6 +124,18 @@ class TestAgentProviderResolution:
         provider, _ = resolve_agent_provider("gemini", "google")
         assert provider.name == "google"
 
+    def test_resolve_opencode_anthropic(self) -> None:
+        provider, _ = resolve_agent_provider("opencode", "anthropic")
+        assert provider.name == "anthropic"
+
+    def test_resolve_opencode_openai(self) -> None:
+        provider, _ = resolve_agent_provider("opencode", "openai")
+        assert provider.name == "openai"
+
+    def test_resolve_opencode_default(self) -> None:
+        provider, _ = resolve_agent_provider("opencode")
+        assert provider.name == "anthropic"
+
     def test_invalid_provider_for_agent_raises(self) -> None:
         with pytest.raises(ValueError, match="does not support provider 'openai'"):
             resolve_agent_provider("cursor", "openai")
@@ -161,6 +173,9 @@ class TestDefaultProviders:
 
     def test_gemini_default_is_google(self) -> None:
         assert DEFAULT_PROVIDER["gemini"] == "google"
+
+    def test_opencode_default_is_anthropic(self) -> None:
+        assert DEFAULT_PROVIDER["opencode"] == "anthropic"
 
     def test_all_agents_have_defaults(self) -> None:
         for agent_name in AGENT_PROVIDERS:

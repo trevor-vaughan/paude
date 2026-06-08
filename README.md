@@ -12,6 +12,7 @@ Run AI coding agents in secure containers. They make commits, you pull them back
 | [Gas City](https://github.com/gastownhall/gascity) | `--agent gascity` | Supported |
 | [Gemini CLI](https://github.com/google-gemini/gemini-cli) | `--agent gemini` | Supported |
 | [OpenClaw](https://github.com/openclaw/openclaw) | `--agent openclaw` | Supported |
+| [opencode](https://github.com/sst/opencode) | `--agent opencode` | Supported |
 
 > Agents are installed automatically inside the container — no local agent installation needed. You just need authentication credentials for your chosen provider.
 
