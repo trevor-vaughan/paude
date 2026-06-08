@@ -1639,7 +1639,10 @@ class TestPodmanBackendSyncHostConfig:
             claude_dir.mkdir()
             (claude_dir / "settings.json").write_text("{}")
 
-            backend._sync_host_config("paude-test", "claude")
+            backend._get_session_labels = lambda _name: {}  # type: ignore[method-assign]
+            backend._sync_host_config(
+                "paude-test", "claude", session_name="test"
+            )
 
         # Should NOT have cp calls for agent config dir
         cp_calls = [
@@ -1665,7 +1668,10 @@ class TestPodmanBackendSyncHostConfig:
         with patch("paude.backends.sync_base.Path.home", return_value=tmp_path):
             (tmp_path / ".gitconfig").write_text("[user]\n  name = Test\n")
 
-            backend._sync_host_config("paude-test", "claude")
+            backend._get_session_labels = lambda _name: {}  # type: ignore[method-assign]
+            backend._sync_host_config(
+                "paude-test", "claude", session_name="test"
+            )
 
         # Should have called podman cp for gitconfig
         cp_calls = [
@@ -1689,7 +1695,10 @@ class TestPodmanBackendSyncHostConfig:
         backend._engine = mock_runner.engine
 
         with patch("paude.backends.sync_base.Path.home", return_value=tmp_path):
-            backend._sync_host_config("paude-test", "claude")
+            backend._get_session_labels = lambda _name: {}  # type: ignore[method-assign]
+            backend._sync_host_config(
+                "paude-test", "claude", session_name="test"
+            )
 
         # Should have called exec touch /credentials/.ready
         exec_calls = [
@@ -1719,7 +1728,10 @@ class TestPodmanBackendSyncHostConfig:
             (tmp_path / ".claude").mkdir()
             (tmp_path / ".gitconfig").write_text("[user]\n  name = Test\n")
 
-            backend._sync_host_config("paude-test", "claude")
+            backend._get_session_labels = lambda _name: {}  # type: ignore[method-assign]
+            backend._sync_host_config(
+                "paude-test", "claude", session_name="test"
+            )
 
         # Should NOT have called any podman commands
         mock_runner.engine.run.assert_not_called()
@@ -1750,7 +1762,10 @@ class TestPodmanBackendSyncHostConfig:
         backend._engine = mock_runner.engine
 
         with patch("paude.backends.sync_base.Path.home", return_value=tmp_path):
-            backend._sync_host_config("paude-test", "claude")
+            backend._get_session_labels = lambda _name: {}  # type: ignore[method-assign]
+            backend._sync_host_config(
+                "paude-test", "claude", session_name="test"
+            )
 
         captured = capsys.readouterr()
         assert (

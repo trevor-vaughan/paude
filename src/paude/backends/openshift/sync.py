@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -50,6 +52,71 @@ class ConfigSyncer(BaseConfigSyncer):
             return True
         except Exception:  # noqa: S110
             return False
+
+    def _ensure_dir(self, container_path: str, *, context: str) -> bool:
+        try:
+            self._oc.run(
+                "exec",
+                self._target,
+                "-n",
+                self._namespace,
+                "--",
+                "mkdir",
+                "-p",
+                container_path,
+                check=False,
+                timeout=OC_EXEC_TIMEOUT,
+            )
+            return True
+        except Exception as exc:
+            print(
+                f"Warning: oc config sync step failed ({context}): {exc}",
+                file=sys.stderr,
+            )
+            return False
+
+    def _copy_dir(self, local_dir: str, container_path: str, *, context: str) -> bool:
+        """Copy a host directory into ``container_path`` with symlinks resolved.
+
+        Materializes a symlink-dereferenced copy of ``local_dir`` (dangling
+        symlinks skipped) into a temp directory, then ``oc cp``s it into the
+        destination. Dereferencing up front keeps the pod-side copy a clean
+        snapshot with no host symlinks. Only reached when --sync-config is
+        enabled, which is not wired for the OpenShift create path today.
+        """
+        src = Path(local_dir)
+        try:
+            with tempfile.TemporaryDirectory() as staging:
+                materialized = Path(staging) / src.name
+                self._materialize_deref(src, materialized)
+                self._oc.run(
+                    "cp",
+                    str(materialized),
+                    f"{self._target}:{container_path}/{src.name}",
+                    "-n",
+                    self._namespace,
+                    check=False,
+                )
+            return True
+        except Exception as exc:
+            print(
+                f"Warning: oc config sync step failed ({context}): {exc}",
+                file=sys.stderr,
+            )
+            return False
+
+    @staticmethod
+    def _materialize_deref(src: Path, dest: Path) -> None:
+        """Copy ``src`` tree into ``dest`` dereferencing symlinks, skipping dangling."""
+        for dirpath, _dirnames, filenames in os.walk(src, followlinks=True):
+            rel = os.path.relpath(dirpath, src)
+            target_dir = dest if rel == "." else dest / rel
+            target_dir.mkdir(parents=True, exist_ok=True)
+            for name in filenames:
+                full = Path(dirpath) / name
+                if not full.exists():
+                    continue
+                shutil.copyfile(full, target_dir / name)
 
     # -- OpenShift-specific public API -------------------------------------
 

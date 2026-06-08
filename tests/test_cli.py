@@ -132,6 +132,20 @@ def test_flag_recognized(flag, name):
     assert f"{name}: True" in result.stdout
 
 
+def test_sync_config_flag_recognized():
+    """--sync-config is recognized and shown enabled in dry-run."""
+    result = runner.invoke(app, ["create", "--sync-config", "--dry-run"])
+    assert result.exit_code == 0
+    assert "sync-config: True" in result.stdout
+
+
+def test_sync_config_defaults_off():
+    """Without the flag, sync-config is off in dry-run."""
+    result = runner.invoke(app, ["create", "--dry-run"])
+    assert result.exit_code == 0
+    assert "sync-config: False" in result.stdout
+
+
 def test_allowed_domains_default_value():
     """Default --allowed-domains value shows vertexai + python."""
     result = runner.invoke(app, ["create", "--dry-run"])

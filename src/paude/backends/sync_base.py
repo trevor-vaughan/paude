@@ -12,6 +12,36 @@ from pathlib import Path
 
 CONFIG_PATH = "/credentials"
 
+# Staging area under CONFIG_PATH for host ~/.claude customizations copied in
+# via --sync-config. The container entrypoint restores these into ~/.claude.
+USER_CONFIG_PATH = f"{CONFIG_PATH}/user-config"
+
+# ~/.claude config dir name that gates user-config sync. Only claude-family
+# agents (AgentConfig.config_dir_name == ".claude") use this layout.
+CLAUDE_CONFIG_DIR = ".claude"
+
+# Directories under ~/.claude copied verbatim (with symlink dereferencing).
+_USER_CONFIG_DIRS = ("skills", "agents", "commands", "output-styles", "rules")
+
+# Files copied individually. statusline-command.sh and CLAUDE.md live inside
+# ~/.claude/; the config file (.claude.json) lives next to it in $HOME.
+_USER_CONFIG_FILES = ("statusline-command.sh", "CLAUDE.md")
+
+
+def _agent_uses_claude_config(agent_name: str) -> bool:
+    """Return True if the agent stores config under ~/.claude.
+
+    Gates user-config sync to claude-family agents only. Falls back to False
+    when the agent cannot be resolved (e.g. unknown name) rather than raising.
+    """
+    from paude.agents import get_agent
+
+    try:
+        agent = get_agent(agent_name)
+    except Exception:
+        return False
+    return agent.config.config_dir_name == CLAUDE_CONFIG_DIR
+
 
 class BaseConfigSyncer(ABC):
     """Base class for syncing host configuration into containers.
@@ -22,7 +52,12 @@ class BaseConfigSyncer(ABC):
     Subclasses store ``_target`` (container/pod name) as instance state
     set at the start of each public sync call. This is not thread-safe;
     each syncer instance should be used from a single thread at a time.
+
+    Subclasses expose ``sync_config`` (bool) controlling whether host
+    ~/.claude customizations are mirrored into the container. Default off.
     """
+
+    sync_config: bool = False
 
     # -- abstract transport methods ----------------------------------------
 
@@ -30,17 +65,37 @@ class BaseConfigSyncer(ABC):
     def _copy_file(self, local_path: str, container_path: str, *, context: str) -> bool:
         """Copy a single file into the container. Returns True on success."""
 
+    @abstractmethod
+    def _copy_dir(self, local_dir: str, container_path: str, *, context: str) -> bool:
+        """Copy a directory tree into the container directory ``container_path``.
+
+        Dereferences symlinks; dangling symlinks are skipped, not fatal.
+        Returns True on success.
+        """
+
+    @abstractmethod
+    def _ensure_dir(self, container_path: str, *, context: str) -> bool:
+        """Create ``container_path`` (and parents) in the container.
+
+        Needed before copying individual files into a subdirectory, since the
+        engine's file copy does not create missing parent directories.
+        Returns True on success.
+        """
+
     # -- shared orchestration ----------------------------------------------
 
     def _sync_config_files(self, agent_name: str) -> None:
         """Sync config files common to all backends.
 
-        Copies gitconfig to the container.
+        Copies gitconfig to the container. When ``sync_config`` is enabled and
+        the agent uses ~/.claude, also mirrors host ~/.claude customizations.
         Subclasses call this from their public sync methods, wrapping
         with backend-specific prepare and finalize steps.
         """
         home = Path.home()
         self._sync_gitconfig(home)
+        if self.sync_config:
+            self._sync_user_config(home, agent_name)
 
     # -- shared step implementations ---------------------------------------
 
@@ -52,4 +107,51 @@ class BaseConfigSyncer(ABC):
                 str(gitconfig),
                 f"{CONFIG_PATH}/gitconfig",
                 context="copy gitconfig",
+            )
+
+    def _sync_user_config(self, home: Path, agent_name: str) -> None:
+        """Mirror host ~/.claude customizations into ``USER_CONFIG_PATH``.
+
+        Copies user-level extension directories (skills, agents, commands,
+        output-styles, rules) with symlink dereferencing, plus the personal
+        CLAUDE.md, statusline-command.sh, and ~/.claude.json. Each is copied
+        only if present on the host. No-op for agents that do not use
+        ~/.claude (config_dir_name != ".claude").
+
+        Files are copied (not bind-mounted) so the container cannot mutate
+        the host's configuration.
+        """
+        if not _agent_uses_claude_config(agent_name):
+            return
+
+        claude_dir = home / CLAUDE_CONFIG_DIR
+
+        # Ensure the staging directory exists before copying files into it;
+        # the engine's file copy does not create missing parents.
+        self._ensure_dir(USER_CONFIG_PATH, context="create user-config dir")
+
+        for name in _USER_CONFIG_DIRS:
+            src = claude_dir / name
+            if src.is_dir():
+                self._copy_dir(
+                    str(src),
+                    USER_CONFIG_PATH,
+                    context=f"copy ~/.claude/{name}",
+                )
+
+        for name in _USER_CONFIG_FILES:
+            src = claude_dir / name
+            if src.is_file():
+                self._copy_file(
+                    str(src),
+                    f"{USER_CONFIG_PATH}/{name}",
+                    context=f"copy ~/.claude/{name}",
+                )
+
+        claude_json = home / ".claude.json"
+        if claude_json.is_file():
+            self._copy_file(
+                str(claude_json),
+                f"{USER_CONFIG_PATH}/.claude.json",
+                context="copy ~/.claude.json",
             )

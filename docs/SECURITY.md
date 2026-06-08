@@ -103,6 +103,14 @@ The network-filtering proxy remains **mandatory** in nested mode. Egress control
 
 Use the default mode for routine coding work. Enable `--nested` only when the task explicitly requires building or running containers inside the agent session, and treat the reduced SELinux and masking posture as an accepted trade-off for that capability.
 
+## Host config sync (opt-in)
+
+`--sync-config` is **off by default**. Default sessions sync only `~/.gitconfig`; nothing under `~/.claude` is copied.
+
+When `--sync-config` is passed, paude mirrors your host `~/.claude` customizations (`skills/`, `agents/`, `commands/`, `output-styles/`, `rules/`, `CLAUDE.md`, `statusline-command.sh`) and `~/.claude.json` into the session. These are **copied, never bind-mounted**: the container receives a snapshot and cannot write back to your host configuration. Symlinks are dereferenced during the copy (dangling ones are skipped), so the session never carries host symlinks that could point outside the container. This applies only to agents that use `~/.claude` (Claude family); it is a no-op for other agents.
+
+The copied statusline script is wired into the session's `settings.json` and runs inside the container under the same proxy-filtered network as the agent — it cannot exfiltrate data.
+
 ## Unsupported devcontainer Properties (Security)
 
 These properties are ignored for security reasons:

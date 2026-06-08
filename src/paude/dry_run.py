@@ -105,6 +105,7 @@ def _show_resolved_flags(
         typer.echo(f"  allowed-domains: {domains_display}  (built-in)")
 
     typer.echo(f"  rebuild: {flags.get('rebuild', False)}")
+    typer.echo(f"  sync-config: {flags.get('sync_config', False)}")
 
     backend_val = resolved.backend.value
     if backend_val == "openshift":

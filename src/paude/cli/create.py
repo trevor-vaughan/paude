@@ -244,6 +244,18 @@ def session_create(
             ),
         ),
     ] = False,
+    sync_config: Annotated[
+        bool,
+        typer.Option(
+            "--sync-config/--no-sync-config",
+            help=(
+                "Mirror your host ~/.claude customizations (skills, agents, "
+                "commands, output-styles, rules, CLAUDE.md, statusline) and "
+                "~/.claude.json into the session. Copied, not bind-mounted, so "
+                "the container cannot modify host config. Claude agents only."
+            ),
+        ),
+    ] = False,
 ) -> None:
     """Create a new persistent session (does not start it)."""
     from paude.config import detect_config, parse_config
@@ -335,6 +347,7 @@ def session_create(
                 "rebuild": rebuild,
                 "verbose": verbose,
                 "claude_args": parsed_args,
+                "sync_config": sync_config,
             },
             resolved=resolved,
         )
@@ -482,6 +495,7 @@ def session_create(
             nested=nested,
             read_only=read_only,
             cache=cache,
+            sync_config=sync_config,
         )
     else:
         from paude.cli.create_openshift import create_openshift_session

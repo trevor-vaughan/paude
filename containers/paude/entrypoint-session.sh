@@ -28,6 +28,10 @@ fi
 if [[ -f /usr/local/bin/entrypoint-lib-nested.sh ]]; then
     source /usr/local/bin/entrypoint-lib-nested.sh
 fi
+# Optional: host ~/.claude user-config restore (may not exist in older images)
+if [[ -f /usr/local/bin/entrypoint-lib-userconfig.sh ]]; then
+    source /usr/local/bin/entrypoint-lib-userconfig.sh
+fi
 
 # OpenShift CRI-O injects home=/ for arbitrary UIDs. Fix /etc/passwd directly
 # (made group-writable in Dockerfile) so all programs — including statically
@@ -102,6 +106,11 @@ setup_ca_trust
 wait_for_credentials
 setup_credentials
 persist_agent_config
+# Restore host ~/.claude customizations (opt-in --sync-config). Runs after
+# persist_agent_config so ~/.claude is the writable PVC-backed config dir.
+if declare -F restore_user_config >/dev/null; then
+    restore_user_config
+fi
 persist_config_dir .dolt
 wait_for_git
 

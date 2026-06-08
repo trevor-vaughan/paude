@@ -41,6 +41,7 @@ from paude.backends.shared import (
     PAUDE_LABEL_PROVIDER,
     PAUDE_LABEL_PROXY_IMAGE,
     PAUDE_LABEL_SESSION,
+    PAUDE_LABEL_SYNC_CONFIG,
     PAUDE_LABEL_VERSION,
     PAUDE_LABEL_WORKSPACE,
     PAUDE_LABEL_YOLO,
@@ -182,15 +183,21 @@ class PodmanBackend:
 
         return extra_env or None
 
-    def _sync_host_config(self, cname: str, agent_name: str) -> None:
+    def _sync_host_config(
+        self, cname: str, agent_name: str, *, session_name: str
+    ) -> None:
         """Copy host config files into /credentials/ via podman cp.
 
         Delegates to ConfigSyncer which mirrors the OpenShift pattern.
-        Skipped for SSH remotes which use bind mounts instead.
+        Skipped for SSH remotes which use bind mounts instead. The opt-in
+        host ~/.claude copy-in (--sync-config) is read back from the session
+        label so it applies on every start/connect, not just create.
         """
         from paude.backends.podman.sync import ConfigSyncer
 
-        ConfigSyncer(self._engine).sync(cname, agent_name)
+        labels = self._get_session_labels(session_name)
+        sync_config = labels.get(PAUDE_LABEL_SYNC_CONFIG) == "1"
+        ConfigSyncer(self._engine, sync_config=sync_config).sync(cname, agent_name)
 
     def _sync_sandbox_config(self, cname: str, session_name: str) -> None:
         """Generate and write agent sandbox config script into container."""
@@ -287,6 +294,8 @@ class PodmanBackend:
             labels[PAUDE_LABEL_LIVE] = "1"
         if config.nested:
             labels[PAUDE_LABEL_NESTED] = "1"
+        if config.sync_config:
+            labels[PAUDE_LABEL_SYNC_CONFIG] = "1"
         labels[PAUDE_LABEL_DOMAINS] = ",".join(config.allowed_domains)
         if config.proxy_image:
             labels[PAUDE_LABEL_PROXY_IMAGE] = config.proxy_image
@@ -450,7 +459,7 @@ class PodmanBackend:
         self._fix_volume_permissions(cname)
         self._proxy.distribute_ca_cert(name)
         self._inject_stub_credentials(cname)
-        self._sync_host_config(cname, agent.config.name)
+        self._sync_host_config(cname, agent.config.name, session_name=name)
         self._sync_sandbox_config(cname, name)
         return agent
 
@@ -625,7 +634,7 @@ class PodmanBackend:
             print("", file=sys.stderr)
 
         # Re-sync config on every connect (refreshes if user updated config)
-        self._sync_host_config(cname, agent.config.name)
+        self._sync_host_config(cname, agent.config.name, session_name=name)
         self._sync_sandbox_config(cname, name)
 
         self._start_port_forward(name, agent)

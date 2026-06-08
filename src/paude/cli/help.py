@@ -103,6 +103,10 @@ _SECTIONS: tuple[HelpSection, ...] = (
                 "Allow ONLY custom domain (replaces defaults)",
             ),
             ("paude create -a '-p \"prompt\"'", "Create session with initial prompt"),
+            (
+                "paude create --sync-config",
+                "Mirror your host ~/.claude customizations into the session",
+            ),
             ("paude create --dry-run", "Verify configuration without creating"),
             ("paude create --backend=docker", "Create session using Docker engine"),
             ("paude create --backend=openshift", "Create session on OpenShift cluster"),

@@ -171,6 +171,29 @@ Key properties:
 
 Use default mode for routine work; reach for `--nested` only when the task requires building or running containers inside the agent.
 
+### Sync host config (opt-in, Claude agents only)
+
+`--sync-config` mirrors your host `~/.claude` customizations into the session so the agent feels like your own setup.
+
+```bash
+# Bring your personal skills, agents, commands, and statusline into the session
+paude create --sync-config my-project
+```
+
+What is copied from the host into the session's `~/.claude`:
+
+- The directories `skills/`, `agents/`, `commands/`, `output-styles/`, and `rules/`.
+- Your personal `CLAUDE.md`, `statusline-command.sh`, and `~/.claude.json`.
+
+Key properties:
+
+- **Opt-in** — default sessions sync only your `~/.gitconfig`, nothing under `~/.claude`.
+- **Copied, not bind-mounted** — the session gets a snapshot; the container cannot modify your host configuration.
+- **Symlinks are dereferenced** — entries that are symlinks (e.g. plugin checkouts) are copied as plain files; dangling symlinks are skipped rather than aborting the copy.
+- **Statusline is wired up** — if `statusline-command.sh` is present, it is made executable and registered in the session's `settings.json`.
+- **Claude agents only** — applies to agents that store config under `~/.claude`; it is a no-op for other agents.
+- **Re-applied on every connect** — update your host config and reconnect to refresh the snapshot.
+
 ### OpenTelemetry Export
 
 Export agent telemetry (metrics, logs, traces) to any OTLP-compatible collector:

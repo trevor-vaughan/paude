@@ -49,6 +49,7 @@ def create_podman_session(
     nested: bool = False,
     read_only: bool = False,
     cache: bool = False,
+    sync_config: bool = False,
 ) -> None:
     """Local container session creation logic (Podman or Docker)."""
     from paude.container import ImageManager
@@ -123,6 +124,7 @@ def create_podman_session(
         nested=nested,
         read_only=read_only,
         cache=cache,
+        sync_config=sync_config,
     )
 
     try:

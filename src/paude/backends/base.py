@@ -95,6 +95,7 @@ class SessionConfig:
     otel_ports: list[int] = field(default_factory=list)
     otel_endpoint: str | None = None
     cache: bool = False
+    sync_config: bool = False
 
 
 class Backend(Protocol):
