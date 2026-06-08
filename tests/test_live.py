@@ -87,3 +87,25 @@ def test_build_live_args_unowned_uses_overlay():
         Path("/home/u/proj"), [], uid=1000, gid=1000, workspace_unowned=True
     )
     assert spec.mounts[:2] == ["-v", "/home/u/proj:/pvc/workspace:O"]
+
+
+# ---------------------------------------------------------------------------
+# read_only suffix matrix
+# ---------------------------------------------------------------------------
+
+
+def test_build_live_args_read_only_owned_uses_ro_z():
+    """read_only=True on an owned workspace must produce :ro,z bind."""
+    spec = build_live_args(
+        Path("/home/u/proj"), [], uid=1000, gid=1000, read_only=True
+    )
+    assert spec.mounts[:2] == ["-v", "/home/u/proj:/pvc/workspace:ro,z"]
+
+
+def test_build_live_args_read_only_unowned_uses_overlay():
+    """read_only=True on an unowned workspace still uses :O (overlay already protects host)."""
+    spec = build_live_args(
+        Path("/home/u/proj"), [], uid=1000, gid=1000,
+        workspace_unowned=True, read_only=True,
+    )
+    assert spec.mounts[:2] == ["-v", "/home/u/proj:/pvc/workspace:O"]

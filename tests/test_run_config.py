@@ -172,3 +172,14 @@ def test_build_run_config_live_unowned_uses_overlay(monkeypatch):
     cfg = _build(live=True, engine_binary="podman", linux=True)
     joined = " ".join(cfg.mounts)
     assert f"{WORKSPACE}:/pvc/workspace:O" in joined
+
+
+def test_build_run_config_live_read_only_uses_ro_z(monkeypatch):
+    """live=True, read_only=True on an owned workspace must produce :ro,z."""
+    monkeypatch.delenv("PAUDE_FORCE_UNOWNED_MOUNTS", raising=False)
+    monkeypatch.setattr(
+        run_config_module.os, "stat", lambda p: types.SimpleNamespace(st_uid=UID)
+    )
+    cfg = _build(live=True, read_only=True, engine_binary="podman", linux=True)
+    joined = " ".join(cfg.mounts)
+    assert f"{WORKSPACE}:/pvc/workspace:ro,z" in joined

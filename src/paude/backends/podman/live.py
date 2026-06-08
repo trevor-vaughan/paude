@@ -60,16 +60,19 @@ def build_live_args(
     uid: int,
     gid: int,
     workspace_unowned: bool = False,
+    read_only: bool = False,
 ) -> LiveMountSpec:
     """Build the live-mount mount args and userns/user flags.
 
-    The host workspace is bind-mounted at ``CONTAINER_WORKSPACE``. When the
-    workspace is owned by the invoking user (``workspace_unowned=False``, the
-    default) the bind uses ``:z`` for SELinux shared-label relabeling. When the
-    workspace is owned by a different user (``workspace_unowned=True``) podman's
-    ``:O`` ephemeral overlay is used instead: the agent can read and write files
-    inside the container, but those writes land in a temporary upper layer and are
-    NOT persisted back to the host directory.
+    The host workspace is bind-mounted at ``CONTAINER_WORKSPACE``. Suffix
+    selection follows this priority:
+
+    * ``workspace_unowned=True``: ``:O`` ephemeral overlay — the agent can read
+      and write inside the container but writes do NOT persist to the host
+      directory; ``read_only`` is redundant here and has no effect.
+    * ``read_only=True`` (owned workspace): ``:ro,z`` — SELinux shared-label
+      relabeling with a read-only bind; the host directory is never modified.
+    * Otherwise: ``:z`` — SELinux shared-label relabeling with read-write access.
 
     Each mask path is shadowed by a per-session anonymous volume so
     container-side dependency installs do not collide with the host's.
@@ -82,7 +85,12 @@ def build_live_args(
     the host uid differs from the image's ``paude`` uid. Running as the host gid
     instead breaks agent startup in that case.
     """
-    suffix = "O" if workspace_unowned else "z"
+    if workspace_unowned:
+        suffix = "O"  # overlay: host is never modified, read-only intent satisfied
+    elif read_only:
+        suffix = "ro,z"
+    else:
+        suffix = "z"
     mounts: list[str] = ["-v", f"{workspace}:{CONTAINER_WORKSPACE}:{suffix}"]
     for name in mask_paths:
         mounts.extend(["-v", f"{CONTAINER_WORKSPACE}/{name}"])

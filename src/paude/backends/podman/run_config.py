@@ -50,6 +50,7 @@ def build_run_config(
     gid: int,
     engine_binary: str,
     linux: bool,
+    read_only: bool = False,
 ) -> RunConfig:
     """Compose mounts + userns/user + extra run flags for live and/or nested modes.
 
@@ -58,6 +59,8 @@ def build_run_config(
     device/security/cap flags. When both are set they compose: live's mounts plus
     nested's userns and run flags. When neither is set, the result is all-empty/None
     (default behavior unchanged).
+
+    ``read_only`` only applies in live mode; it is silently ignored otherwise.
     """
     mounts: list[str] = []
     userns: str | None = None
@@ -74,7 +77,8 @@ def build_run_config(
                 file=sys.stderr,
             )
         spec = build_live_args(
-            workspace, live_mask, uid=uid, gid=gid, workspace_unowned=unowned
+            workspace, live_mask, uid=uid, gid=gid,
+            workspace_unowned=unowned, read_only=read_only,
         )
         mounts.extend(spec.mounts)
         userns = spec.userns

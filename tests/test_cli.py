@@ -2348,3 +2348,23 @@ def test_create_live_without_git_init_warns_on_non_repo(
     assert result.exit_code == 0, output
     assert "not a git repository" in output.lower() or "git-init" in output.lower()
     mock_create.assert_called_once()
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_live_read_only_threads_to_sessionconfig(mock_create: MagicMock) -> None:
+    """--live --read-only threads read_only=True through to create_podman_session."""
+    result = runner.invoke(app, ["create", "somename", "--live", "--read-only"])
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["read_only"] is True
+
+
+@patch("paude.cli.create_podman.create_podman_session")
+def test_create_default_not_read_only(mock_create: MagicMock) -> None:
+    """Without --read-only the create call receives read_only=False."""
+    result = runner.invoke(app, ["create", "somename"])
+    assert result.exit_code == 0, result.output
+    mock_create.assert_called_once()
+    _, kwargs = mock_create.call_args
+    assert kwargs["read_only"] is False

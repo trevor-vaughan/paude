@@ -202,6 +202,16 @@ def session_create(
             ),
         ),
     ] = None,
+    read_only: Annotated[
+        bool,
+        typer.Option(
+            "--read-only",
+            help=(
+                "In --live mode, mount the host workspace read-only (analyze "
+                "without modifying the host)."
+            ),
+        ),
+    ] = False,
     git_init_flag: Annotated[
         bool,
         typer.Option(
@@ -457,6 +467,7 @@ def session_create(
             live=live,
             live_mask=effective_live_mask,
             nested=nested,
+            read_only=read_only,
         )
     else:
         from paude.cli.create_openshift import create_openshift_session

@@ -254,6 +254,7 @@ class PodmanBackend:
             gid=os.getgid(),
             engine_binary=self._engine.binary,
             linux=is_linux(),
+            read_only=config.read_only,
         )
 
         cname = container_name(session_name)
