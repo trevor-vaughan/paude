@@ -181,6 +181,8 @@ The `session` block in `~/.config/paude/defaults.json` lets you flip on or off b
 
 **Precedence**: CLI flag > `session` config value > built-in default (off). A `--no-<flag>` on the CLI overrides a `true` in config, and a plain `--<flag>` overrides a `false`. All keys are optional booleans; omitting a key (or setting it to `null`) leaves the built-in default in effect.
 
+**`claude-oauth`**: When `true`, the session uses a Claude Code subscription (OAuth) via proxy-managed credential injection. The real `~/.claude/.credentials.json` from the host is mounted into the **proxy** container only; the agent receives a dummy placeholder and never sees the real token. The proxy injects the real token and piggybacks on Claude Code's own refresh — rewriting the agent's refresh request with the real refresh token and rotating it transparently. Requires the host credentials file to exist (`claude login` on the host first). Cannot be combined with an explicit `--provider`. **Setting this to `true` does not bypass the terms-of-service acknowledgement: `PAUDE_CLAUDE_OAUTH_ACK=1` must still be set in the environment at `paude create` time, or the command errors.** See [Security Model](docs/SECURITY.md#claude-subscription-auth-opt-in) and the [README](../README.md#claude-subscription-auth-opt-in-claude--podman--linux-only) for full details.
+
 ## Network Domains
 
 By default, paude runs a proxy sidecar that filters network access to Vertex AI, Python packages, GitHub, and agent-specific domains only.

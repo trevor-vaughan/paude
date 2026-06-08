@@ -23,6 +23,7 @@ DOMAIN_ALIASES: dict[str, list[str]] = {
     "claude": [
         ".claude.ai",
         ".anthropic.com",
+        "platform.claude.com",  # Claude Code OAuth login/refresh endpoint
     ],
     "codex": [
         ".chatgpt.com",

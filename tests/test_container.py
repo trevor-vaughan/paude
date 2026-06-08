@@ -1578,6 +1578,33 @@ class TestProxyRunnerAllowedClients:
         env_vals = [call_args[i + 1] for i in env_indices]
         assert not any("PAUDE_PROXY_ALLOWED_CLIENTS" in v for v in env_vals)
 
+    def test_create_session_proxy_mounts_oauth_dir(self):
+        """create_session_proxy bind-mounts the dedicated OAuth dir."""
+        from paude.container.proxy_runner import ProxyRunner
+
+        mock_runner = MagicMock()
+        mock_runner.engine.binary = "podman"
+        mock_runner.engine.supports_multi_network_create = True
+        mock_runner.engine.default_bridge_network = "podman"
+        mock_runner.engine.run.return_value = MagicMock(returncode=0)
+
+        proxy = ProxyRunner(mock_runner)
+        proxy.create_session_proxy(
+            name="paude-proxy-test",
+            image="proxy:latest",
+            network="paude-net-test",
+            anthropic_oauth_creds_dir="/home/u/.config/paude/oauth",
+        )
+
+        call_args = mock_runner.engine.run.call_args_list[0][0]
+        assert "/home/u/.config/paude/oauth:/data/anthropic:z" in call_args
+        env_indices = [i for i, a in enumerate(call_args) if a == "-e"]
+        env_vals = [call_args[i + 1] for i in env_indices]
+        assert (
+            "ANTHROPIC_OAUTH_CREDS_FILE=/data/anthropic/claude_credentials.json"
+            in env_vals
+        )
+
     def test_recreate_session_proxy_passes_allowed_clients(self):
         """recreate_session_proxy forwards allowed_clients to create."""
         from paude.container.proxy_runner import ProxyRunner

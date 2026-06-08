@@ -14,6 +14,15 @@ class ProxyStartError(Exception):
     pass
 
 
+# Fixed in-proxy path for the host Claude OAuth credentials file. The proxy's
+# AnthropicOAuthInjector reads (and refreshes) the token from here, so the
+# mount is read-write. The basename must match the dedicated host file created
+# by claude_oauth.prepare_oauth_mount() ("claude_credentials.json"), since the
+# proxy sees that same file through the directory bind mount.
+PROXY_ANTHROPIC_DIR = "/data/anthropic"
+PROXY_ANTHROPIC_CREDS_PATH = f"{PROXY_ANTHROPIC_DIR}/claude_credentials.json"
+
+
 class ProxyRunner:
     """Proxy container lifecycle operations.
 
@@ -60,6 +69,7 @@ class ProxyRunner:
         otel_ports: list[int] | None = None,
         credentials: dict[str, str] | None = None,
         allowed_clients: str | None = None,
+        anthropic_oauth_creds_dir: str | None = None,
     ) -> list[str]:
         """Build environment variable arguments for proxy containers."""
         args: list[str] = []
@@ -76,6 +86,10 @@ class ProxyRunner:
                 args.extend(["-e", f"{key}={value}"])
         if allowed_clients:
             args.extend(["-e", f"PAUDE_PROXY_ALLOWED_CLIENTS={allowed_clients}"])
+        if anthropic_oauth_creds_dir:
+            args.extend(
+                ["-e", f"ANTHROPIC_OAUTH_CREDS_FILE={PROXY_ANTHROPIC_CREDS_PATH}"]
+            )
         return args
 
     @staticmethod
@@ -87,11 +101,23 @@ class ProxyRunner:
                 args.extend(["--secret", ref])
         return args
 
-    def _build_volume_args(self, ca_volume: str | None = None) -> list[str]:
+    def _build_volume_args(
+        self,
+        ca_volume: str | None = None,
+        anthropic_oauth_creds_dir: str | None = None,
+    ) -> list[str]:
         """Build volume mount arguments for proxy containers."""
         args: list[str] = []
         if ca_volume:
             args.extend(["-v", f"{ca_volume}:/data/ca"])
+        if anthropic_oauth_creds_dir:
+            # Mount the dedicated *directory* (not the single file) so the
+            # proxy's atomic temp-write + rename persistence works; renaming
+            # over a single-file bind mount fails with EBUSY. :z relabels only
+            # this small dedicated dir.
+            args.extend(
+                ["-v", f"{anthropic_oauth_creds_dir}:{PROXY_ANTHROPIC_DIR}:z"]
+            )
         return args
 
     def create_session_proxy(
@@ -107,6 +133,7 @@ class ProxyRunner:
         credentials: dict[str, str] | None = None,
         allowed_clients: str | None = None,
         secret_refs: list[str] | None = None,
+        anthropic_oauth_creds_dir: str | None = None,
     ) -> str:
         """Create a proxy container for a session (does not start it).
 
@@ -114,16 +141,26 @@ class ProxyRunner:
         ``--secret`` flags (podman only) instead of ``-e`` environment
         variables, so they do not appear in ``podman inspect`` output.
 
+        When *anthropic_oauth_creds_dir* is set, the dedicated host OAuth
+        directory is bind-mounted into the proxy and the
+        ``ANTHROPIC_OAUTH_CREDS_FILE`` env var points the proxy's injector
+        at the credentials file inside it.
+
         Returns:
             Container name.
         """
         net_args = self._build_multi_network(network, ip=ip)
         env_credentials = None if secret_refs else credentials
         env_args = self._build_env_args(
-            dns, allowed_domains, otel_ports, env_credentials, allowed_clients
+            dns,
+            allowed_domains,
+            otel_ports,
+            env_credentials,
+            allowed_clients,
+            anthropic_oauth_creds_dir,
         )
         secret_args = self._build_secret_args(secret_refs)
-        vol_args = self._build_volume_args(ca_volume)
+        vol_args = self._build_volume_args(ca_volume, anthropic_oauth_creds_dir)
 
         ip_args: list[str] = []
         if ip and not self._engine.supports_multi_network_create:
@@ -173,8 +210,12 @@ class ProxyRunner:
         credentials: dict[str, str] | None = None,
         allowed_clients: str | None = None,
         secret_refs: list[str] | None = None,
+        anthropic_oauth_creds_dir: str | None = None,
     ) -> str:
         """Recreate a session proxy with new configuration.
+
+        The dedicated host OAuth directory is bind-mounted into the proxy
+        when *anthropic_oauth_creds_dir* is set.
 
         Returns:
             Container name.
@@ -194,6 +235,7 @@ class ProxyRunner:
             credentials=credentials,
             allowed_clients=allowed_clients,
             secret_refs=secret_refs,
+            anthropic_oauth_creds_dir=anthropic_oauth_creds_dir,
         )
         self.start_session_proxy(name)
 

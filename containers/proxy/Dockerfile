@@ -1,7 +1,11 @@
-# Build stage — compile paude-proxy from source
+# Build stage — compile paude-proxy from source.
+# Pinned to the commit that adds the Claude subscription OAuth injector
+# (AnthropicOAuthInjector). This commit currently lives on the
+# feat/anthropic-oauth-injector branch; once it merges to paude-proxy main,
+# repoint PAUDE_PROXY_VERSION to the resulting merge commit or release tag.
 FROM golang:1.23 AS builder
 WORKDIR /app
-ARG PAUDE_PROXY_VERSION=47eb7703c1663ee61cc0622e0bd604ff472c3449
+ARG PAUDE_PROXY_VERSION=dd3fe44352a2f514f3f15789b87c05124a69907a
 RUN git init . && \
     git fetch --depth 1 https://github.com/bbrowning/paude-proxy.git ${PAUDE_PROXY_VERSION} && \
     git checkout FETCH_HEAD && \

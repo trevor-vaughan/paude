@@ -419,6 +419,14 @@ class TestClaudeAlias:
         assert ".claude.ai" in result
         assert ".anthropic.com" in result
 
+    def test_claude_alias_includes_oauth_refresh_endpoint(self):
+        """Claude Code refreshes its OAuth token at platform.claude.com."""
+        expanded = expand_domains(["claude"])
+        assert "platform.claude.com" in expanded, (
+            "Claude Code refreshes its OAuth token at platform.claude.com; "
+            "the proxy must allow that CONNECT or refresh is blocked"
+        )
+
     def test_claude_alias_combined_with_default(self):
         """'default' + 'claude' includes vertexai, python, github, and claude domains."""
         result = expand_domains(["default", "claude"])

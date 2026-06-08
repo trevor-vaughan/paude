@@ -16,6 +16,7 @@ from paude.backends.shared import (
     CA_CERT_CONTAINER_PATH,
     CA_CERT_POLL_INTERVAL,
     CA_CERT_POLL_TIMEOUT,
+    PAUDE_LABEL_CLAUDE_OAUTH,
     PAUDE_LABEL_DOMAINS,
     PAUDE_LABEL_OTEL_PORTS,
     PAUDE_LABEL_PROXY_IMAGE,
@@ -166,6 +167,27 @@ class PodmanProxyManager:
 
         return (proxy_image, domains, otel_ports)
 
+    def _claude_oauth_creds_dir(self, session_name: str) -> str | None:
+        """Reconstruct the proxy's OAuth mount dir for a claude-oauth session.
+
+        On re-attach this re-runs ``prepare_oauth_mount()`` (idempotent and
+        self-healing — re-establishes the ~/.claude symlink if the host rewrote
+        that file). Returns None when the session is not claude-oauth or no host
+        credential is available.
+        """
+        container = find_container_by_session_name(self._runner, session_name)
+        if container is None:
+            return None
+        labels = container.get("Labels", {}) or {}
+        if labels.get(PAUDE_LABEL_CLAUDE_OAUTH) != "1":
+            return None
+        from paude.claude_oauth import ClaudeOAuthError, prepare_oauth_mount
+
+        try:
+            return str(prepare_oauth_mount())
+        except ClaudeOAuthError:
+            return None
+
     def start_if_needed(
         self,
         session_name: str,
@@ -199,6 +221,7 @@ class PodmanProxyManager:
         agent_ip = self._derive_agent_ip(proxy_ip) if proxy_ip else None
         dns = _get_host_dns(self._runner.engine)
         secret_refs = self._create_credential_secrets(session_name, credentials)
+        oauth_creds_dir = self._claude_oauth_creds_dir(session_name)
 
         print(f"Recreating missing proxy {pname}...", file=sys.stderr)
         self._proxy_runner.create_session_proxy(
@@ -213,6 +236,7 @@ class PodmanProxyManager:
             credentials=credentials,
             allowed_clients=agent_ip,
             secret_refs=secret_refs,
+            anthropic_oauth_creds_dir=oauth_creds_dir,
         )
         self._proxy_runner.start_session_proxy(pname)
 
@@ -324,8 +348,13 @@ class PodmanProxyManager:
         allowed_domains: list[str] | None,
         otel_ports: list[int] | None = None,
         credentials: dict[str, str] | None = None,
+        anthropic_oauth_creds_dir: str | None = None,
     ) -> tuple[str, str | None]:
         """Create a proxy container for a session.
+
+        When *anthropic_oauth_creds_dir* is set, the dedicated host OAuth
+        directory is read-write bind-mounted into the proxy so its
+        AnthropicOAuthInjector can read, refresh, and inject the token.
 
         Returns:
             Tuple of (network_name, proxy_ip). proxy_ip is None if the
@@ -370,6 +399,7 @@ class PodmanProxyManager:
                 credentials=credentials,
                 allowed_clients=agent_ip,
                 secret_refs=secret_refs,
+                anthropic_oauth_creds_dir=anthropic_oauth_creds_dir,
             )
         except Exception:
             volume_mgr.remove_volume(ca_vol, force=True)
@@ -506,6 +536,7 @@ class PodmanProxyManager:
         dns = _get_host_dns(self._runner.engine)
 
         secret_refs = self._create_credential_secrets(session_name, credentials)
+        oauth_creds_dir = self._claude_oauth_creds_dir(session_name)
 
         print(
             f"Updating proxy domains for session '{session_name}'...",
@@ -523,6 +554,7 @@ class PodmanProxyManager:
             credentials=credentials,
             allowed_clients=agent_ip,
             secret_refs=secret_refs,
+            anthropic_oauth_creds_dir=oauth_creds_dir,
         )
 
         # Verify CA cert survived the recreate (same named volume = same cert).

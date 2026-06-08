@@ -69,6 +69,12 @@ _PROVIDERS: dict[str, ProviderConfig] = {
         passthrough_env_prefixes=["CLOUDSDK_AUTH_"],
         domain_aliases=["vertexai"],
     ),
+    "subscription": ProviderConfig(
+        name="subscription",
+        display_name="Claude subscription (OAuth)",
+        secret_env_vars=[],
+        domain_aliases=["claude"],
+    ),
 }
 
 

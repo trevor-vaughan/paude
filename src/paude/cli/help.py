@@ -114,7 +114,7 @@ _SECTIONS: tuple[HelpSection, ...] = (
             ),
             (
                 "paude create --claude-oauth",
-                "Mount host Claude OAuth subscription credentials read-write so subscription auth works (claude + podman + Linux only; off by default)",  # noqa: E501
+                "Use Claude subscription (OAuth) via proxy-managed token injection; agent sees a dummy credential (claude + podman + Linux only; off by default; ToS-gated, requires PAUDE_CLAUDE_OAUTH_ACK=1)",  # noqa: E501
             ),
             (
                 "paude create --plugin owner/repo",
@@ -223,9 +223,11 @@ _SECTIONS: tuple[HelpSection, ...] = (
             " flags; podman/docker only; requires PAUDE_EXTRA_ARGS_ACK=1).\n"
             "--cloud-creds copies host AWS/kube credential files into the session"
             " (opt-in; only files that exist are copied; GCP uses the proxy model).\n"
-            "--claude-oauth RW-bind-mounts ~/.claude/.credentials.json so Claude Code"
-            " can persist rotated OAuth tokens back to the host"
-            " (claude + podman + Linux only; off by default).\n"
+            "--claude-oauth uses Claude Code subscription (OAuth); proxy injects token"
+            " and piggybacks Claude Code's native refresh; agent sees dummy credential"
+            " (claude + podman + Linux only; off by default). Subscription tokens may"
+            " be used only for Claude Code (Anthropic ToS); requires"
+            " PAUDE_CLAUDE_OAUTH_ACK=1.\n"
             "See docs/SECURITY.md for full threat model."
         ),
     ),

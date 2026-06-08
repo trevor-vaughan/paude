@@ -196,24 +196,64 @@ class BaseConfigSyncer(ABC):
             )
 
     def _sync_claude_oauth(self) -> None:
-        """Copy host ~/.claude.json (OAuth account metadata) into the session.
+        """Sync OAuth assets into the agent container.
 
-        No-op unless claude_oauth is set. The credentials file itself is a RW
-        bind-mount applied at create; only the metadata is copied here, landing
-        at ``$HOME/.claude.json`` in the container.
+        No-op unless claude_oauth is set. Two actions:
+
+        1. Write ``dummy_credentials_json()`` to a temp file and copy it into
+           ``<CONTAINER_HOME>/.claude/.credentials.json`` so the Claude client
+           library initialises without a network round-trip. The real token
+           never reaches the agent container; the proxy sidecar injects it.
+        2. Copy the real ``~/.claude.json`` account-metadata file so Claude
+           considers the session logged in.
         """
         if not self.claude_oauth:
             return
-        from paude.claude_oauth import ClaudeOAuthError, resolve_oauth_assets
+        import tempfile
+
+        from paude.claude_oauth import (
+            ClaudeOAuthError,
+            dummy_credentials_json,
+            resolve_oauth_assets,
+        )
         from paude.constants import CONTAINER_HOME
 
         try:
-            src = resolve_oauth_assets().claude_json_src
+            assets = resolve_oauth_assets()
         except ClaudeOAuthError:
             return
-        if src.is_file():
+
+        # Ensure the destination directory exists inside the container before
+        # copying the individual credentials file into it.
+        self._ensure_dir(
+            f"{CONTAINER_HOME}/.claude",
+            context="create ~/.claude dir (claude-oauth)",
+        )
+
+        # Write the dummy credentials to a temp file and copy it in.
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".json", delete=False
+        ) as tmp:
+            tmp.write(dummy_credentials_json())
+            tmp_path = tmp.name
+        try:
             self._copy_file(
-                str(src),
+                tmp_path,
+                f"{CONTAINER_HOME}/.claude/.credentials.json",
+                context="write dummy credentials (claude-oauth)",
+            )
+        finally:
+            import os
+
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+        # Copy account-metadata file so Claude considers the session logged in.
+        if assets.claude_json_src.is_file():
+            self._copy_file(
+                str(assets.claude_json_src),
                 f"{CONTAINER_HOME}/.claude.json",
                 context="copy ~/.claude.json (claude-oauth)",
             )

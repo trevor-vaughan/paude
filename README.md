@@ -307,23 +307,27 @@ See [Security Model](docs/SECURITY.md#cloud-credential-file-passthrough-opt-in) 
 
 ### Claude subscription auth (opt-in, Claude + podman + Linux only)
 
-If you authenticate Claude Code with a paid subscription (OAuth) rather than an API key, use `--claude-oauth` so the session can refresh tokens and write them back to the host.
+If you authenticate Claude Code with a paid subscription (OAuth) rather than an API key, use `--claude-oauth` to have the session use your subscription via proxy-managed token injection.
 
 ```bash
-# Use your Claude subscription inside the session
-paude create --claude-oauth my-project
+# Use your Claude subscription inside the session (ToS-gated, see below)
+PAUDE_CLAUDE_OAUTH_ACK=1 paude create --claude-oauth my-project
 ```
 
 Prerequisites: you must have signed in to Claude Code on the host first (so `~/.claude/.credentials.json` exists). Paude checks for this file at session creation time and errors if it is missing.
+
+> **Terms of Service** — a Claude *subscription* token may be used only to serve Claude Code. Enabling `--claude-oauth` therefore requires `PAUDE_CLAUDE_OAUTH_ACK=1` in the environment (paude errors otherwise), so the feature can never be turned on silently. Do not run other tools that call Anthropic's API inside the session. See [Security Model](docs/SECURITY.md#claude-subscription-auth-opt-in).
 
 Key properties:
 
 - **Opt-in** — off by default; only needed for OAuth/subscription auth. API key auth (`ANTHROPIC_API_KEY`) does not require this flag.
 - **claude + podman + Linux only** — errors out on other agents, Docker, OpenShift, or non-Linux hosts.
-- **RW bind-mount for token rotation** — unlike `--sync-config` (which copies files), `--claude-oauth` bind-mounts `~/.claude/.credentials.json` read-write so Claude Code can persist rotated OAuth refresh tokens back to the host. Only that single file is exposed; no other host path is mounted.
-- **`~/.claude.json` is copied** — account metadata is copied into the session (not mounted), so the container cannot modify the host copy.
+- **Proxy holds the real token; agent sees a dummy** — the real credentials directory from the host is RW-bind-mounted into the **proxy** container only (with `~/.claude/.credentials.json` symlinked into it). The proxy's OAuth injector injects `Authorization: Bearer` on requests to `api.anthropic.com` and `.claude.ai`, and piggybacks on Claude Code's own token refresh — rewriting the agent's refresh request with the real refresh token and writing the rotated single-use token back to the host file. The agent container receives only a dummy `~/.claude/.credentials.json` placeholder — it never holds the real token and cannot exfiltrate it.
+- **`--provider subscription` is implied** — `--claude-oauth` selects the `subscription` provider automatically. Specifying an explicit `--provider` alongside `--claude-oauth` is an error.
+- **`~/.claude.json` is copied** — account metadata is copied into the agent session (not mounted), so the container cannot modify the host copy.
 - **Network proxy stays active** — egress filtering is unchanged.
-- **Set as a default** — to avoid repeating the flag, add `"claude-oauth": true` to the `session` block in `~/.config/paude/defaults.json`.
+- **Do not run concurrent sessions** — OAuth refresh tokens are single-use. Running host Claude Code and a paude session at the same time risks a token-refresh race on the shared `~/.claude/.credentials.json`.
+- **Set as a default** — to avoid repeating the flag, add `"claude-oauth": true` to the `session` block in `~/.config/paude/defaults.json`. `PAUDE_CLAUDE_OAUTH_ACK=1` is still required at run time even when enabled this way.
 
 See [Security Model](docs/SECURITY.md#claude-subscription-auth-opt-in) for the threat model.
 

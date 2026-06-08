@@ -258,14 +258,18 @@ def _make_oauth_home(home: Path) -> Path:
 
 
 def test_sync_claude_oauth_copies_claude_json(tmp_path: Path) -> None:
-    """_sync_claude_oauth copies host ~/.claude.json to /home/paude/.claude.json."""
+    """_sync_claude_oauth copies the dummy credentials and ~/.claude.json."""
     claude_json = _make_oauth_home(tmp_path)
 
     syncer = RecordingSyncer(claude_oauth=True)
     with patch("paude.claude_oauth.Path.home", return_value=tmp_path):
         syncer._sync_claude_oauth()
 
+    # Real account metadata is copied for login state.
     assert (str(claude_json), "/home/paude/.claude.json") in syncer.copies
+    # Dummy credentials (placeholder for proxy) are written to the agent container.
+    container_paths = [c for _, c in syncer.copies]
+    assert "/home/paude/.claude/.credentials.json" in container_paths
 
 
 def test_sync_claude_oauth_noop_when_disabled(tmp_path: Path) -> None:
@@ -290,7 +294,12 @@ def test_sync_claude_oauth_noop_when_assets_unresolvable(tmp_path: Path) -> None
 
 
 def test_sync_claude_oauth_skips_when_claude_json_absent(tmp_path: Path) -> None:
-    """_sync_claude_oauth copies nothing when ~/.claude.json does not exist."""
+    """_sync_claude_oauth still writes dummy credentials when ~/.claude.json is absent.
+
+    The dummy placeholder is written unconditionally so the proxy design works
+    even when the host has no ~/.claude.json metadata file. The metadata copy
+    is skipped (conditional on presence).
+    """
     (tmp_path / ".claude").mkdir()
     (tmp_path / ".claude" / ".credentials.json").write_text("{}")
     # No ~/.claude.json on the host.
@@ -299,7 +308,11 @@ def test_sync_claude_oauth_skips_when_claude_json_absent(tmp_path: Path) -> None
     with patch("paude.claude_oauth.Path.home", return_value=tmp_path):
         syncer._sync_claude_oauth()
 
-    assert syncer.copies == []
+    # Dummy credentials are always written to the agent container.
+    container_paths = [c for _, c in syncer.copies]
+    assert "/home/paude/.claude/.credentials.json" in container_paths
+    # Account metadata is skipped when absent on host.
+    assert "/home/paude/.claude.json" not in container_paths
 
 
 def test_sync_config_files_calls_sync_claude_oauth_when_enabled(tmp_path: Path) -> None:

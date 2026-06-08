@@ -144,26 +144,38 @@ Use `--cloud-creds` only when the task explicitly requires AWS CLI, kubectl, or 
 
 ## Claude subscription auth (opt-in)
 
-`--claude-oauth` is **off by default**. Default sessions have no bind-mount on `~/.claude/.credentials.json`; API key auth (`ANTHROPIC_API_KEY`) or Vertex AI credentials are unaffected by this flag.
+`--claude-oauth` is **off by default**. Default sessions use API key auth (`ANTHROPIC_API_KEY`) or Vertex AI credentials, neither of which is affected by this flag.
 
-When `--claude-oauth` is passed, paude RW-bind-mounts the single host file `~/.claude/.credentials.json` into the session at `/home/paude/.claude/.credentials.json`. This allows Claude Code inside the session to persist rotated OAuth refresh tokens back to the host — required for OAuth-based subscription auth to survive across token refreshes. It is only supported on podman + Linux with the `claude` agent; passing it on Docker, OpenShift, non-Linux hosts, or non-claude agents is an error. Paude also checks that the credentials file exists before creating the session, and errors if it is missing.
+When `--claude-oauth` is passed, paude uses a proxy-managed credential injection model: the real credentials directory (holding `claude_credentials.json`) is RW-bind-mounted into the **proxy** container only — never the agent container — and `~/.claude/.credentials.json` on the host is a symlink into it so the host's own Claude Code keeps reading the same rotating token. The proxy's `AnthropicOAuthInjector` injects `Authorization: Bearer <token>` on requests to `api.anthropic.com` and `.claude.ai`. The injector does **not** self-refresh; instead the proxy piggybacks on Claude Code's own refresh: when the agent POSTs a token refresh, the proxy rewrites the request with the real refresh token, captures the rotated tokens from the upstream response, writes the rotated single-use refresh token back to the host file, and returns a dummy response to the agent. The agent container receives only a dummy `~/.claude/.credentials.json` placeholder and has no access to the real token. This is only supported on podman + Linux with the `claude` agent; passing it on Docker, OpenShift, non-Linux hosts, or non-claude agents is an error. Paude checks that the credentials file exists before creating the session and errors if it is missing.
 
-`~/.claude.json` (account metadata) is **copied, not mounted**: the container receives a snapshot and cannot write back to the host copy.
+`~/.claude.json` (account metadata) is **copied into the agent container, not mounted**: the agent receives a snapshot and cannot write back to the host copy.
 
-Unlike `--sync-config`, which copies an entire directory tree as a read-only snapshot, `--claude-oauth` exposes a single named host file with write permission. No other host path is mounted.
+`--claude-oauth` implies the `subscription` provider. Specifying an explicit `--provider` alongside `--claude-oauth` is an error.
+
+> **Terms of Service notice**
+>
+> The injected subscription token must be used **exclusively** to serve Claude Code. The paude session must run only Claude Code; using the token for any other purpose (e.g. calling the Anthropic API from other tools in the session) violates Anthropic's terms of service.
+>
+> Because of this constraint, enabling `--claude-oauth` (whether by flag or via the `session.claude-oauth` default) requires an explicit acknowledgement: paude exits with an error unless `PAUDE_CLAUDE_OAUTH_ACK=1` is set in the environment. This prevents the feature from being turned on silently.
+>
+> Paude constrains *where* the token goes — the token is held only in the proxy container and is never exposed to the agent, and the injector is scoped to claude sessions and Anthropic endpoints (`api.anthropic.com`, `.claude.ai`) only. It does **not** constrain *what* the agent asks Anthropic to do at those endpoints. Operators must not run additional tools inside the session that independently call Anthropic's API.
 
 ### Threat delta with `--claude-oauth`
 
 | Threat | Status | Detail |
 |--------|--------|--------|
-| Agent reads/writes `~/.claude/.credentials.json` on the host | Permitted (by design) | Required for OAuth token rotation; limited to this one file |
-| Agent reaches host filesystem outside `.credentials.json` | Blocked | Only that single file is bind-mounted; no other host path is exposed |
-| OAuth token raced during concurrent use | Accepted risk | Host and session share one token file; running Claude Code on the host and inside a session at the same time can race a token refresh |
-| `~/.claude.json` mutated by the container | Blocked | Account metadata is copied in, not mounted; the container cannot modify the host copy |
+| Real OAuth token accessible to the agent | Blocked | The token is held only in the proxy container; the agent receives a dummy placeholder and cannot read or exfiltrate the real token |
+| Token injection scoped beyond Anthropic | Blocked | The injector fires only for claude sessions and requests to `api.anthropic.com` / `.claude.ai`; all other traffic is unaffected |
+| Agent reaches host filesystem via credential file | Blocked | The real `~/.claude/.credentials.json` is mounted only into the proxy, not the agent container; no host path is exposed to the agent |
+| Rotated token lost between sessions | Mitigated | The proxy writes each rotated single-use refresh token back to the host `~/.claude/.credentials.json` immediately after refresh; it is the single source of truth |
+| Concurrent token refresh race | Accepted risk | OAuth refresh tokens are single-use. Running host Claude Code and a paude session simultaneously risks a race on `~/.claude/.credentials.json`. Do not run both at the same time |
+| `~/.claude.json` mutated by the agent container | Blocked | Account metadata is copied into the agent container, not mounted; the container cannot modify the host copy |
 | Data exfiltration via network | Blocked | The network-filtering proxy remains mandatory; egress control is unchanged |
 | Privilege escalation | Blocked | Non-root user; standard Podman isolation unchanged |
 
-Use `--claude-oauth` only when you authenticate via a Claude Code subscription (OAuth). If you use an Anthropic API key or Vertex AI credentials, this flag is not needed.
+Use `--claude-oauth` only when you authenticate via a Claude Code subscription (OAuth). API key auth (`ANTHROPIC_API_KEY`) and Vertex AI credentials do not require this flag.
+
+To manually verify the full refresh round-trip end to end (safely, with a throwaway credential), see [Claude OAuth e2e verification](CLAUDE_OAUTH_E2E.md).
 
 ## Extra-args relief valve (opt-in, advanced)
 

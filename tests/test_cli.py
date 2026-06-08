@@ -2765,8 +2765,9 @@ def test_claude_oauth_openshift_rejected() -> None:
     assert "openshift" in output.lower()
 
 
-def test_claude_oauth_dry_run_shows_enabled() -> None:
+def test_claude_oauth_dry_run_shows_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
     """--claude-oauth is shown as enabled in dry-run output."""
+    monkeypatch.setenv("PAUDE_CLAUDE_OAUTH_ACK", "1")
     result = runner.invoke(app, ["create", "--claude-oauth", "--dry-run", "probe"])
     assert result.exit_code == 0
     assert "claude-oauth: True" in result.stdout
@@ -2814,6 +2815,7 @@ def test_claude_oauth_enabled_by_config(
         '{"defaults":{"session":{"claude-oauth":true}}}'
     )
     monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    monkeypatch.setenv("PAUDE_CLAUDE_OAUTH_ACK", "1")
     result = runner.invoke(app, ["create", "--dry-run", "probe"])
 
     assert result.exit_code == 0, result.output
@@ -2835,3 +2837,84 @@ def test_no_claude_oauth_overrides_config(
 
     assert result.exit_code == 0, result.output
     assert "claude-oauth: False" in result.stdout
+
+
+def _make_fake_home(tmp_path: Path) -> Path:
+    """Create a minimal fake home with ~/.claude/.credentials.json."""
+    fake_home = tmp_path / "home"
+    creds_dir = fake_home / ".claude"
+    creds_dir.mkdir(parents=True)
+    (creds_dir / ".credentials.json").write_text("{}")
+    return fake_home
+
+
+def test_claude_oauth_selects_subscription_provider(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--claude-oauth with no --provider forces provider to 'subscription'."""
+    import paude.claude_oauth as co
+
+    fake_home = _make_fake_home(tmp_path)
+    monkeypatch.setattr(co.Path, "home", staticmethod(lambda: fake_home))
+    monkeypatch.setenv("PAUDE_CLAUDE_OAUTH_ACK", "1")
+
+    result = runner.invoke(app, ["create", "--claude-oauth", "--dry-run", "probe"])
+    assert result.exit_code == 0, result.output
+    assert "provider: subscription" in result.stdout
+
+
+def test_claude_oauth_with_explicit_provider_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--claude-oauth combined with --provider exits 1 with a clear error."""
+    import paude.claude_oauth as co
+
+    fake_home = _make_fake_home(tmp_path)
+    monkeypatch.setattr(co.Path, "home", staticmethod(lambda: fake_home))
+
+    result = runner.invoke(
+        app, ["create", "--claude-oauth", "--provider", "vertex", "--dry-run", "probe"]
+    )
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code == 1
+    assert "subscription" in output.lower()
+
+
+def test_claude_oauth_with_host_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--claude-oauth combined with --host exits 1 (remote sessions not supported)."""
+    import paude.claude_oauth as co
+
+    fake_home = _make_fake_home(tmp_path)
+    monkeypatch.setattr(co.Path, "home", staticmethod(lambda: fake_home))
+
+    result = runner.invoke(
+        app, ["create", "--claude-oauth", "--host", "user@example.com"]
+    )
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code == 1
+    assert "host" in output.lower() or "remote" in output.lower()
+
+
+def test_claude_oauth_without_ack_exits_nonzero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--claude-oauth without PAUDE_CLAUDE_OAUTH_ACK=1 exits non-zero.
+
+    The feature injects a Claude *subscription* token, which Anthropic's
+    consumer terms permit only for serving Claude Code. Enabling it therefore
+    requires an explicit terms-of-service acknowledgement, mirroring the
+    PAUDE_EXTRA_ARGS_ACK gate on --extra-args.
+    """
+    import paude.claude_oauth as co
+
+    fake_home = _make_fake_home(tmp_path)
+    monkeypatch.setattr(co.Path, "home", staticmethod(lambda: fake_home))
+    monkeypatch.delenv("PAUDE_CLAUDE_OAUTH_ACK", raising=False)
+
+    result = runner.invoke(app, ["create", "--claude-oauth", "--dry-run", "probe"])
+    output = result.stdout + (result.stderr or "")
+    assert result.exit_code != 0
+    assert "PAUDE_CLAUDE_OAUTH_ACK" in output
+    assert "terms of service" in output.lower()

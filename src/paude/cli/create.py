@@ -287,11 +287,12 @@ def session_create(
         bool | None,
         typer.Option(
             "--claude-oauth/--no-claude-oauth",
-            help="Mount your host Claude Code OAuth subscription credentials "
-            "(~/.claude/.credentials.json) read-write so subscription auth works "
-            "in the session. Claude agent + podman + Linux only. Off by default; "
-            "grants the container write access to that one host file. See "
-            "docs/SECURITY.md.",
+            help="Use Claude Code subscription (OAuth) for this session. The proxy "
+            "injects the real token and piggybacks on Claude Code's native token "
+            "refresh; the agent only sees a dummy credential. Subscription tokens "
+            "may be used only to serve Claude Code (Anthropic ToS); requires "
+            "PAUDE_CLAUDE_OAUTH_ACK=1. Claude agent + podman + Linux only. Off by "
+            "default. See docs/SECURITY.md.",
         ),
     ] = None,
     plugins: Annotated[
@@ -411,6 +412,77 @@ def session_create(
         resolved.allowed_domains if resolved.allowed_domains else None
     )
 
+    if r_claude_oauth:
+        if r_agent != "claude":
+            typer.echo(
+                "Error: --claude-oauth is only supported with the claude agent.",
+                err=True,
+            )
+            raise typer.Exit(1)
+        # Openshift check is intentionally before the generic non-podman catch-all:
+        # it gives a clearer, backend-specific message even though openshift is
+        # also non-podman.
+        if r_backend == BackendType.openshift:
+            typer.echo(
+                "Error: --claude-oauth is not supported with --backend openshift.",
+                err=True,
+            )
+            raise typer.Exit(1)
+        if r_backend != BackendType.podman:
+            typer.echo(
+                "Error: --claude-oauth requires the podman backend.",
+                err=True,
+            )
+            raise typer.Exit(1)
+        if not is_linux():
+            typer.echo(
+                "Error: --claude-oauth requires Linux (podman bind-mounts are "
+                "Linux-only).",
+                err=True,
+            )
+            raise typer.Exit(1)
+        if host is not None:
+            typer.echo(
+                "Error: --claude-oauth is not supported with --host (remote sessions); "
+                "it requires a local podman + Linux host.",
+                err=True,
+            )
+            raise typer.Exit(1)
+        # --claude-oauth uses the subscription provider exclusively.
+        if provider is not None:
+            typer.echo(
+                "Error: --claude-oauth uses the 'subscription' provider; "
+                "do not combine with --provider.",
+                err=True,
+            )
+            raise typer.Exit(1)
+        r_provider = "subscription"
+        # Keep resolved in sync so dry-run output reflects the override.
+        resolved.provider = resolved.provider.__class__("subscription", "cli")
+        from paude.claude_oauth import ClaudeOAuthError, resolve_oauth_assets
+
+        try:
+            # Validate host credentials exist now; the sync step writes the
+            # dummy into the agent container at start time.
+            resolve_oauth_assets()
+        except ClaudeOAuthError as e:
+            typer.echo(f"Error: {e}", err=True)
+            raise typer.Exit(1) from None
+        # Terms-of-service acknowledgement gate. A Claude subscription token may
+        # be used only to serve Claude Code; using it for any other purpose
+        # violates Anthropic's terms. Require an explicit opt-in so the feature
+        # cannot be enabled silently (e.g. via defaults.json) without the user
+        # accepting that constraint. Mirrors the PAUDE_EXTRA_ARGS_ACK gate.
+        if os.environ.get("PAUDE_CLAUDE_OAUTH_ACK") != "1":
+            typer.echo(
+                "Error: --claude-oauth injects your Claude subscription token, "
+                "which Anthropic's terms of service permit only for serving "
+                "Claude Code. Set PAUDE_CLAUDE_OAUTH_ACK=1 to acknowledge this "
+                "and enable the feature. See docs/SECURITY.md.",
+                err=True,
+            )
+            raise typer.Exit(1)
+
     # Validate agent name and provider combination
     try:
         get_agent(r_agent, provider=r_provider)
@@ -493,45 +565,6 @@ def session_create(
             err=True,
         )
         raise typer.Exit(1)
-
-    if r_claude_oauth:
-        if r_agent != "claude":
-            typer.echo(
-                "Error: --claude-oauth is only supported with the claude agent.",
-                err=True,
-            )
-            raise typer.Exit(1)
-        # Openshift check is intentionally before the generic non-podman catch-all:
-        # it gives a clearer, backend-specific message even though openshift is
-        # also non-podman.
-        if r_backend == BackendType.openshift:
-            typer.echo(
-                "Error: --claude-oauth is not supported with --backend openshift.",
-                err=True,
-            )
-            raise typer.Exit(1)
-        if r_backend != BackendType.podman:
-            typer.echo(
-                "Error: --claude-oauth requires the podman backend.",
-                err=True,
-            )
-            raise typer.Exit(1)
-        if not is_linux():
-            typer.echo(
-                "Error: --claude-oauth requires Linux (podman bind-mounts are "
-                "Linux-only).",
-                err=True,
-            )
-            raise typer.Exit(1)
-        from paude.claude_oauth import ClaudeOAuthError, resolve_oauth_assets
-
-        try:
-            # Validate host credentials exist now; the backend applies the
-            # mount/copy at create time (see PodmanBackend).
-            resolve_oauth_assets()
-        except ClaudeOAuthError as e:
-            typer.echo(f"Error: {e}", err=True)
-            raise typer.Exit(1) from None
 
     if extra_args is not None:
         if r_backend == BackendType.openshift:

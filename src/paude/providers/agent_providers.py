@@ -31,6 +31,7 @@ AGENT_PROVIDERS: dict[str, dict[str, AgentProviderConfig]] = {
             extra_env_vars={"CLAUDE_CODE_USE_VERTEX": "1"},
         ),
         "anthropic": AgentProviderConfig(),
+        "subscription": AgentProviderConfig(),
     },
     "codex": {
         "openai": AgentProviderConfig(),

@@ -216,3 +216,26 @@ class TestSupportedProviders:
         for agent_name in AGENT_PROVIDERS:
             providers = supported_providers(agent_name)
             assert providers == sorted(providers)
+
+
+class TestClaudeSubscriptionProvider:
+    """Tests for the claude 'subscription' provider (OAuth path, no Vertex, no API key)."""
+
+    def test_subscription_provider_no_vertex_env(self) -> None:
+        _, agent_cfg = resolve_agent_provider("claude", "subscription")
+        assert "CLAUDE_CODE_USE_VERTEX" not in agent_cfg.extra_env_vars
+
+    def test_subscription_provider_no_secret_env_vars(self) -> None:
+        provider_cfg, _ = resolve_agent_provider("claude", "subscription")
+        assert provider_cfg.secret_env_vars == []
+
+    def test_subscription_in_supported_providers(self) -> None:
+        assert "subscription" in supported_providers("claude")
+
+    def test_subscription_provider_name(self) -> None:
+        provider_cfg, _ = resolve_agent_provider("claude", "subscription")
+        assert provider_cfg.name == "subscription"
+
+    def test_claude_default_unchanged(self) -> None:
+        """DEFAULT_PROVIDER for claude must remain 'vertex'."""
+        assert DEFAULT_PROVIDER["claude"] == "vertex"

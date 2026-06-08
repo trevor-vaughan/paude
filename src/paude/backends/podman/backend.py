@@ -338,12 +338,21 @@ class PodmanBackend:
         if config.proxy_image:
             try:
                 proxy_creds = self._gather_proxy_credentials(agent)
+                oauth_creds_dir: str | None = None
+                if config.claude_oauth:
+                    from paude.claude_oauth import prepare_oauth_mount
+
+                    # Relocates the host credential into a dedicated dir
+                    # (returned here, bind-mounted into the proxy) and raises
+                    # ClaudeOAuthError if the host is not signed in.
+                    oauth_creds_dir = str(prepare_oauth_mount())
                 network, proxy_ip = self._proxy.create_proxy(
                     session_name,
                     config.proxy_image,
                     config.allowed_domains,
                     otel_ports=config.otel_ports,
                     credentials=proxy_creds,
+                    anthropic_oauth_creds_dir=oauth_creds_dir,
                 )
             except Exception:
                 if not config.reuse_volume:
@@ -366,11 +375,6 @@ class PodmanBackend:
         mounts = list(config.mounts)
         mounts.extend(["-v", f"{vname}:/pvc"])
         mounts.extend(run_cfg.mounts)
-
-        if config.claude_oauth:
-            from paude.claude_oauth import resolve_oauth_assets
-
-            mounts.extend(["-v", resolve_oauth_assets().credentials_mount])
 
         # Ensure and mount shared cache volumes when opt-in flag is set
         if config.cache:
