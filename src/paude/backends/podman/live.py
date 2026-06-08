@@ -54,12 +54,24 @@ def live_preconditions(*, engine_binary: str, linux: bool) -> None:
 
 
 def build_live_args(
-    workspace: Path, mask_paths: Sequence[str], *, uid: int, gid: int
+    workspace: Path,
+    mask_paths: Sequence[str],
+    *,
+    uid: int,
+    gid: int,
+    workspace_unowned: bool = False,
 ) -> LiveMountSpec:
     """Build the live-mount mount args and userns/user flags.
 
-    The host workspace is bind-mounted at ``CONTAINER_WORKSPACE`` with an SELinux
-    shared label. Each mask path is shadowed by a per-session anonymous volume so
+    The host workspace is bind-mounted at ``CONTAINER_WORKSPACE``. When the
+    workspace is owned by the invoking user (``workspace_unowned=False``, the
+    default) the bind uses ``:z`` for SELinux shared-label relabeling. When the
+    workspace is owned by a different user (``workspace_unowned=True``) podman's
+    ``:O`` ephemeral overlay is used instead: the agent can read and write files
+    inside the container, but those writes land in a temporary upper layer and are
+    NOT persisted back to the host directory.
+
+    Each mask path is shadowed by a per-session anonymous volume so
     container-side dependency installs do not collide with the host's.
 
     ``--userns=keep-id`` remaps the host uid/gid so the agent's writes land on the
@@ -70,7 +82,8 @@ def build_live_args(
     the host uid differs from the image's ``paude`` uid. Running as the host gid
     instead breaks agent startup in that case.
     """
-    mounts: list[str] = ["-v", f"{workspace}:{CONTAINER_WORKSPACE}:z"]
+    suffix = "O" if workspace_unowned else "z"
+    mounts: list[str] = ["-v", f"{workspace}:{CONTAINER_WORKSPACE}:{suffix}"]
     for name in mask_paths:
         mounts.extend(["-v", f"{CONTAINER_WORKSPACE}/{name}"])
     return LiveMountSpec(

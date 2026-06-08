@@ -156,3 +156,86 @@ def test_live_mount_writes_file_visible_on_host(
 
     finally:
         cleanup_session(backend, session_name)
+
+
+def test_live_unowned_workspace_uses_ephemeral_overlay(
+    require_podman: None,
+    require_test_image: None,
+    git_workspace: Path,
+    podman_test_image: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Unowned workspace → :O overlay: writes are ephemeral, NOT persisted to host.
+
+    Uses the PAUDE_FORCE_UNOWNED_MOUNTS=1 seam so an owned temp dir is treated as
+    unowned (no need to fabricate a foreign-owned directory). On a host where the
+    kernel cannot set up podman's ``:O`` overlay (e.g. a nested CI container), the
+    container fails to start with an overlay mount error — an environment limit, not
+    a paude bug — and the test skips.
+    """
+    if not is_linux():
+        pytest.skip("live-mount mode requires Linux")
+
+    # Capability probe: can podman set up a `:O` overlay mount here at all?
+    # In a nested CI container the kernel/storage cannot, surfacing as varied
+    # runtime errors — an environment limit, not a paude bug. Probe directly and
+    # skip cleanly, so this test only asserts real behavior where :O is supported.
+    probe = subprocess.run(
+        ["podman", "run", "--rm", "-v", f"{git_workspace}:/probe:O",
+         podman_test_image, "true"],
+        capture_output=True,
+        text=True,
+    )
+    if probe.returncode != 0:
+        pytest.skip(
+            "podman :O overlay mounts are unsupported on this host (e.g. nested "
+            "container). Run on a non-nested Linux+podman host to validate the "
+            f"unowned-overlay path. Probe error: {probe.stderr.strip()!r}"
+        )
+
+    monkeypatch.setenv("PAUDE_FORCE_UNOWNED_MOUNTS", "1")
+
+    session_name = f"test-live-ovl-{secrets.token_hex(4)}"
+    backend = PodmanBackend()
+
+    try:
+        config = SessionConfig(
+            name=session_name,
+            workspace=git_workspace,
+            image=podman_test_image,
+            live=True,
+            live_mask=[],
+        )
+        backend.create_session(config)
+        container = f"paude-{session_name}"
+
+        subprocess.run(
+            ["podman", "start", container],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+
+        # Write inside the container; with :O the upper layer is ephemeral.
+        result = subprocess.run(
+            [
+                "podman",
+                "exec",
+                container,
+                "bash",
+                "-c",
+                "echo ephemeral > /pvc/workspace/ovl_probe.txt",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, f"exec failed: {result.stderr!r}"
+
+        # The write must NOT appear on the host (overlay is ephemeral).
+        probe = git_workspace / "ovl_probe.txt"
+        assert not probe.exists(), (
+            "overlay write leaked to the host workspace — :O should be ephemeral"
+        )
+
+    finally:
+        cleanup_session(backend, session_name)

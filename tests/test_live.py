@@ -68,3 +68,22 @@ def test_sessionconfig_live_defaults_off():
     cfg = SessionConfig(name="x", workspace=Path("/tmp"), image="img")
     assert cfg.live is False
     assert cfg.live_mask == []
+
+
+# ---------------------------------------------------------------------------
+# workspace_unowned suffix selection
+# ---------------------------------------------------------------------------
+
+
+def test_build_live_args_owned_uses_z():
+    """Default (workspace_unowned omitted) must use :z SELinux label."""
+    spec = build_live_args(Path("/home/u/proj"), [], uid=1000, gid=1000)
+    assert spec.mounts[:2] == ["-v", "/home/u/proj:/pvc/workspace:z"]
+
+
+def test_build_live_args_unowned_uses_overlay():
+    """workspace_unowned=True must switch to :O ephemeral overlay suffix."""
+    spec = build_live_args(
+        Path("/home/u/proj"), [], uid=1000, gid=1000, workspace_unowned=True
+    )
+    assert spec.mounts[:2] == ["-v", "/home/u/proj:/pvc/workspace:O"]

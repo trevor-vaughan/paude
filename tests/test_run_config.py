@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import types
 from pathlib import Path
 
 import pytest
 
+import paude.backends.podman.run_config as run_config_module
 from paude.backends.podman.exceptions import (
     LiveModeUnsupportedError,
     NestedModeUnsupportedError,
 )
 from paude.backends.podman.nested import build_nested_run_flags
+from paude.backends.podman.run_config import workspace_is_unowned
 
 WORKSPACE = Path("/ws")
 UID = 1000
@@ -138,3 +141,34 @@ def test_live_on_docker_raises():
 def test_nested_on_docker_raises():
     with pytest.raises(NestedModeUnsupportedError):
         _build(nested=True, engine_binary="docker")
+
+
+# ---------------------------------------------------------------------------
+# workspace_is_unowned
+# ---------------------------------------------------------------------------
+
+
+def test_workspace_is_unowned_false_when_owned(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        run_config_module.os, "stat", lambda p: types.SimpleNamespace(st_uid=1000)
+    )
+    assert workspace_is_unowned(tmp_path, uid=1000) is False
+
+
+def test_workspace_is_unowned_true_when_other_uid(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        run_config_module.os, "stat", lambda p: types.SimpleNamespace(st_uid=0)
+    )
+    assert workspace_is_unowned(tmp_path, uid=1000) is True
+
+
+def test_workspace_is_unowned_force_seam(monkeypatch, tmp_path):
+    monkeypatch.setenv("PAUDE_FORCE_UNOWNED_MOUNTS", "1")
+    assert workspace_is_unowned(tmp_path, uid=1000) is True
+
+
+def test_build_run_config_live_unowned_uses_overlay(monkeypatch):
+    monkeypatch.setenv("PAUDE_FORCE_UNOWNED_MOUNTS", "1")
+    cfg = _build(live=True, engine_binary="podman", linux=True)
+    joined = " ".join(cfg.mounts)
+    assert f"{WORKSPACE}:/pvc/workspace:O" in joined

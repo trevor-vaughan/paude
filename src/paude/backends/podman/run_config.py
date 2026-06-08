@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -11,6 +13,21 @@ from paude.backends.podman.nested import (
     nested_preconditions,
     nested_userns,
 )
+
+
+def workspace_is_unowned(workspace: Path, *, uid: int) -> bool:
+    """True if the workspace dir is not owned by ``uid`` (or the test seam forces it).
+
+    A workspace owned by another user cannot be SELinux-relabeled (``:z``); callers
+    switch such binds to an ephemeral ``:O`` overlay. The PAUDE_FORCE_UNOWNED_MOUNTS=1
+    env var forces this on for testing without a real unowned directory.
+    """
+    if os.environ.get("PAUDE_FORCE_UNOWNED_MOUNTS") == "1":
+        return True
+    try:
+        return os.stat(workspace).st_uid != uid
+    except OSError:
+        return False
 
 
 @dataclass(frozen=True)
@@ -49,7 +66,16 @@ def build_run_config(
 
     if live:
         live_preconditions(engine_binary=engine_binary, linux=linux)
-        spec = build_live_args(workspace, live_mask, uid=uid, gid=gid)
+        unowned = workspace_is_unowned(workspace, uid=uid)
+        if unowned:
+            print(
+                "Warning: workspace is not owned by your user; --live edits use an "
+                "ephemeral overlay and will NOT persist to the host directory.",
+                file=sys.stderr,
+            )
+        spec = build_live_args(
+            workspace, live_mask, uid=uid, gid=gid, workspace_unowned=unowned
+        )
         mounts.extend(spec.mounts)
         userns = spec.userns
         user = spec.user
